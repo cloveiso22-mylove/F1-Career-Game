@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0c10">
+  <title>2026 车手生涯：决胜线</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="noise" aria-hidden="true"></div>
+
+  <section id="landing" class="landing view active">
+    <div class="landing-copy">
+      <p class="eyebrow">2026 DRIVER CAREER · LOCAL EDITION</p>
+      <h1>决胜线<span>BEYOND THE LIMIT</span></h1>
+      <p class="lead">选择一位现实车手，征战完整的 2026 赛历。速度只是起点，真正决定冠军的是你在压力下做出的选择。</p>
+      <div class="landing-stats">
+        <div><strong>22</strong><span>现实车手</span></div>
+        <div><strong>11</strong><span>现实车队</span></div>
+        <div><strong>22</strong><span>完整分站</span></div>
+      </div>
+      <button class="primary-btn" id="newGameBtn">开始新生涯 <span>→</span></button>
+      <button class="ghost-btn hidden" id="continueBtn">继续上次进度</button>
+      <p class="disclaimer">非官方、本地个人娱乐作品。未使用任何官方图片、队徽或接口。</p>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+      <div class="speed-line line-a"></div><div class="speed-line line-b"></div>
+      <div class="car-shape"><i></i><b></b><span></span></div>
+      <div class="hero-number">26</div>
+    </div>
+  </section>
+
+  <section id="setup" class="view setup-view">
+    <header class="setup-header">
+      <button class="back-btn" id="setupBack">← 返回</button>
+      <div><p class="eyebrow">CAREER SETUP</p><h2 id="setupTitle">选择你的车手</h2></div>
+      <span class="step-label" id="setupStep">01 / 02</span>
+    </header>
+    <main class="setup-main">
+      <p class="section-intro" id="setupIntro">每位车手拥有不同的速度、经验和稳定性。选择后仍可决定新赛季效力的车队。</p>
+      <div id="driverGrid" class="driver-grid"></div>
+      <div id="teamGrid" class="team-grid hidden"></div>
+    </main>
+  </section>
+
+  <section id="game" class="view game-view">
+    <header class="game-header">
+      <div class="brand-mini">决胜线 <span>2026</span></div>
+      <div class="season-progress"><div id="progressFill"></div></div>
+      <div class="header-actions">
+        <button class="icon-btn auto-race-btn hidden" id="autoRaceBtn" title="由系统根据当前形势自动选择策略">系统代跑本站</button>
+        <button class="icon-btn" id="saveExitBtn" title="保存并返回首页">保存退出</button>
+      </div>
+    </header>
+
+    <div class="game-layout">
+      <main class="story-panel">
+        <div class="story-topline">
+          <span class="phase-chip" id="phaseChip">季前研发</span>
+          <span id="roundLabel">决策 1 / 4</span>
+        </div>
+        <div class="circuit-visual" id="circuitVisual">
+          <div class="track-ring"></div>
+          <div class="race-meta"><span id="raceCountry">PRE-SEASON</span><strong id="raceCode">R&amp;D</strong></div>
+        </div>
+        <div class="story-copy">
+          <p class="kicker" id="storyKicker">第一次技术会议</p>
+          <h2 id="storyTitle">新规时代，从一张白纸开始</h2>
+          <p id="storyText">工程团队正在等待你的第一份反馈。</p>
+        </div>
+        <div id="choices" class="choices"></div>
+      </main>
+
+      <aside class="dash-panel">
+        <div class="identity-card" id="identityCard">
+          <div class="helmet" id="helmet"><span id="driverNumber">1</span></div>
+          <div><small>YOUR SEASON</small><h3 id="driverName">车手</h3><p id="teamName">车队</p></div>
+        </div>
+        <div class="stats-card">
+          <div class="card-title"><span>赛车状态</span><small id="formLabel">季前</small></div>
+          <div id="statBars"></div>
+        </div>
+        <div class="standings-card">
+          <div class="card-title"><span>车手积分榜</span><button id="expandStandings">全部</button></div>
+          <div id="standingsMini"></div>
+        </div>
+        <div class="record-row">
+          <div><strong id="winsStat">0</strong><span>胜场</span></div>
+          <div><strong id="podiumsStat">0</strong><span>领奖台</span></div>
+          <div><strong id="pointsStat">0</strong><span>积分</span></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="final" class="view final-view">
+    <div class="final-glow"></div>
+    <main class="final-card">
+      <p class="eyebrow" id="finalSeasonLabel">2026 SEASON COMPLETE</p>
+      <div class="final-rank" id="finalRank">P1</div>
+      <h1 id="finalTitle">世界冠军</h1>
+      <p id="finalSummary"></p>
+      <div class="final-stats" id="finalStats"></div>
+      <div class="final-actions">
+        <button class="primary-btn" id="nextSeasonBtn">进入下一赛季</button>
+        <button class="primary-btn" id="restartBtn">再开一局</button>
+        <button class="ghost-btn" id="reviewBtn">查看完整积分榜</button>
+      </div>
+    </main>
+  </section>
+
+  <div id="resultModal" class="modal" role="dialog" aria-modal="true">
+    <div class="modal-card result-modal-card">
+      <p class="eyebrow" id="resultEyebrow">RACE RESULT</p>
+      <div class="result-position" id="resultPosition">P1</div>
+      <h2 id="resultTitle">分站胜利</h2>
+      <p id="resultText"></p>
+      <div class="result-gain" id="resultGain"></div>
+      <button class="primary-btn" id="resultContinue">继续</button>
+    </div>
+  </div>
+
+  <div id="standingsModal" class="modal" role="dialog" aria-modal="true">
+    <div class="modal-card standings-modal-card">
+      <div class="modal-head"><div><p class="eyebrow">CHAMPIONSHIP</p><h2>车手积分榜</h2></div><button class="close-btn" id="closeStandings">×</button></div>
+      <div id="standingsFull" class="standings-full"></div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
