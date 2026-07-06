@@ -306,8 +306,63 @@ function renderRace(){
   }
   $("phaseChip").textContent="正式赛季";$("roundLabel").textContent=`第 ${state.raceIndex+1} / ${races.length} 站`;$("raceCountry").textContent=r.country;$("raceCode").textContent=r.code;$("storyKicker").textContent=`${r.name} · 当前 P${situation.rank}`;$("storyTitle").textContent=title;$("storyText").textContent=`${situation.line}\n\n${text.trim()}`;$("circuitVisual").classList.add("race-live");renderChoices(choices,i=>raceChoice(i));
 }
+function modeTrackFit(mode,type){
+  const table={
+    balanced:{balanced:2.4,speed:.8,tyre:.8,strategy:.8,reliability:1.1},
+    attack:{balanced:.9,speed:2.8,tyre:-1.4,strategy:.5,reliability:-2.2},
+    tyre:{balanced:.5,speed:-.8,tyre:3.1,strategy:.7,reliability:.9},
+    strategy:{balanced:1.1,speed:.4,tyre:.9,strategy:3.2,reliability:.6},
+    reliability:{balanced:.2,speed:-1.2,tyre:.8,strategy:-.3,reliability:3.4}
+  };
+  return (table[mode]&&table[mode][type])||0;
+}
+function modeCapability(mode,car){
+  if(mode==="attack")return (car.speed-75)*.11;
+  if(mode==="tyre")return (car.tyre-75)*.12;
+  if(mode==="strategy")return (car.strategy-75)*.12;
+  if(mode==="reliability")return (car.reliability-75)*.11;
+  return ((car.speed+car.tyre+car.strategy+car.reliability)/4-75)*.07;
+}
+function strategicRaceEffect(r,c,car){
+  let effect=(c.bonus||0)+modeTrackFit(c.mode,r.type)+modeCapability(c.mode,car);
+  if(c.mode==="attack"&&car.reliability<76)effect-=Math.max(0,(76-car.reliability)*.08);
+  if(c.mode==="reliability"&&r.type!=="reliability")effect-=1.2;
+  if(c.mode==="strategy"&&r.sprint)effect+=.6;
+  if(r.type==="balanced"&&c.mode==="balanced")effect+=.8;
+  return effect;
+}
+function teamAggression(teamId){
+  return ({redbull:.9,ferrari:.55,mclaren:.35,rb:.35,williams:.25,cadillac:.2,mercedes:-.2,aston:-.15,alpine:.05,haas:.1,audi:-.05}[teamId]||0);
+}
+function driverRaceContext(d){
+  const list=standings();
+  const rank=list.findIndex(x=>x.id===d.id)+1;
+  const leader=list[0];
+  const pts=state.points[d.id]||0;
+  const gap=pts-(leader?.pts||0);
+  return {rank,gap,leader};
+}
+function aiChoiceIndex(d,r){
+  const teamId=rosterTeam(d.id),t=teams[teamId],ctx=driverRaceContext(d);
+  const urgency=ctx.rank===1?0:clamp(Math.abs(ctx.gap)/35,0,2.4);
+  let bestIndex=0,bestScore=-Infinity;
+  r.choices.forEach((choice,index)=>{
+    let score=strategicRaceEffect(r,choice,t);
+    score+=teamAggression(teamId);
+    score+=(d.experience-80)*.015+(d.consistency-82)*.012;
+    score-=Math.max(0,choice.risk||0)*((100-t.reliability)/70+Math.max(0,1.1-urgency)*.35);
+    if(choice.mode==="attack")score+=urgency*1.4+teamAggression(teamId);
+    if(choice.mode==="strategy")score+=(t.strategy-75)*.04+urgency*.45;
+    if(choice.mode==="tyre")score+=(t.tyre-75)*.04;
+    if(choice.mode==="reliability")score+=(t.reliability-75)*.04-urgency*.55;
+    if(ctx.rank===1&&choice.risk<2)score+=1.4;
+    score+=(random()-.5)*1.2;
+    if(score>bestScore){bestScore=score;bestIndex=index;}
+  });
+  return bestIndex;
+}
 function playerPerformance(r,c){
-  const d=driver(state.driverId),t=teams[state.teamId];let score=d.rating*.42+t.base*.18+state.stats.speed*.14+state.stats.tyre*.08+state.stats.strategy*.08+state.stats.reliability*.05+c.bonus;
+  const d=driver(state.driverId),t=teams[state.teamId];let score=d.rating*.42+t.base*.18+state.stats.speed*.14+state.stats.tyre*.08+state.stats.strategy*.08+state.stats.reliability*.05+strategicRaceEffect(r,c,state.stats);
   if(r.type==="speed")score+=(state.stats.speed-75)*.12;
   if(r.type==="tyre")score+=(state.stats.tyre-75)*.14;
   if(r.type==="strategy")score+=(state.stats.strategy-75)*.14;
@@ -317,7 +372,17 @@ function playerPerformance(r,c){
   if(random()<incidentChance){const bad=random();incident=bad<.18?"机械故障迫使你退赛":bad<.48?"一次慢进站让你损失大量时间":"比赛中的小失误让你掉出理想位置";score-=bad<.18?60:12+random()*8;}
   score+=(random()-.5)*10;return {score,incident};
 }
-function aiPerformance(d,r){const t=teams[rosterTeam(d.id)];let s=d.rating*.52+t.base*.28+t.reliability*.08+t.strategy*.07+(random()-.5)*12;if(r.type==="speed")s+=t.speed*.06;if(r.type==="tyre")s+=t.tyre*.06;if(r.type==="reliability")s+=t.reliability*.06;return s;}
+function aiPerformance(d,r){
+  const teamId=rosterTeam(d.id),t=teams[teamId],choice=r.choices[aiChoiceIndex(d,r)];
+  let s=d.rating*.52+t.base*.28+t.reliability*.08+t.strategy*.07+strategicRaceEffect(r,choice,t)*.65+(random()-.5)*10;
+  if(r.type==="speed")s+=(t.speed-75)*.06;
+  if(r.type==="tyre")s+=(t.tyre-75)*.07;
+  if(r.type==="strategy")s+=(t.strategy-75)*.07;
+  if(r.type==="reliability")s+=(t.reliability-75)*.07;
+  const incidentChance=clamp(.035+((choice.risk||0)-t.reliability*.055+(88-d.consistency)*.035)/100,.015,.26);
+  if(random()<incidentChance){const severe=random();s-=severe<.16?55:9+random()*10;}
+  return s;
+}
 function automaticChoiceIndex(r){
   const isFinal=state.raceIndex===races.length-1;
   const situation=championshipSituation(isFinal);
