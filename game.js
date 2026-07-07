@@ -52,11 +52,11 @@ const drivers = [
 ];
 
 const customBackgrounds = [
-  {id:"karting",name:"卡丁车天才",desc:"单圈速度最突出，但经验和稳定性需要成长。",rating:84,experience:55,consistency:72},
-  {id:"f2",name:"F2 冠军",desc:"最均衡的新秀模板，适合第一段自建生涯。",rating:82,experience:66,consistency:78},
-  {id:"sim",name:"模拟器车手",desc:"稳定和反馈能力强，速度上限略低。",rating:78,experience:70,consistency:84},
-  {id:"sponsor",name:"赞助席位",desc:"开局能力较弱，但更适合从中下游慢慢打上来。",rating:74,experience:58,consistency:70},
-  {id:"endurance",name:"耐力赛转型",desc:"经验和稳定性强，排位速度需要补课。",rating:76,experience:78,consistency:82}
+  {id:"karting",name:"卡丁车天才",desc:"单圈速度最突出，但经验和稳定性需要成长。",rating:78,experience:50,consistency:68},
+  {id:"f2",name:"F2 冠军",desc:"最均衡的新秀模板，适合第一段自建生涯。",rating:76,experience:60,consistency:72},
+  {id:"sim",name:"模拟器车手",desc:"稳定和反馈能力强，速度上限略低。",rating:72,experience:64,consistency:78},
+  {id:"sponsor",name:"赞助席位",desc:"开局能力较弱，但更适合从中下游慢慢打上来。",rating:67,experience:54,consistency:66},
+  {id:"endurance",name:"耐力赛转型",desc:"经验和稳定性强，排位速度需要补课。",rating:70,experience:72,consistency:76}
 ];
 
 const development = [
@@ -251,6 +251,12 @@ function migrateState(saved){
     saved.customDriver=saved.customDriver||null;
     saved.version=6;
   }
+  if((saved.version||1)<7){
+    if(saved.careerMode==="custom"&&saved.customDriver&&(saved.career?.seasons||0)===0){
+      ["rating","experience","consistency"].forEach(k=>saved.customDriver[k]=clamp(saved.customDriver[k]||0,0,82));
+    }
+    saved.version=7;
+  }
   saved.seasonYear=saved.seasonYear||2026;
   saved.career=saved.career||{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]};
   saved.career.records=saved.career.records||[];
@@ -281,20 +287,20 @@ function renderDriverGrid(){
 }
 function beginSetup(){state=null;customDraft=null;$("customCreator").classList.add("hidden");$("driverGrid").classList.remove("hidden");$("teamGrid").classList.add("hidden");$("setupTitle").textContent="选择你的车手";$("setupStep").textContent="01 / 02";$("setupIntro").textContent="每位车手拥有不同的速度、经验和稳定性。选择后仍可决定新赛季效力的车队。";renderDriverGrid();showView("setup");}
 function selectDriver(id){
-  const d=driver(id);state={version:6,careerMode:"real",customDriver:null,seed:(Date.now()>>>0),driverId:id,originTeam:d.team,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:teams[d.team].speed,tyre:teams[d.team].tyre,reliability:teams[d.team].reliability,strategy:teams[d.team].strategy,trust:75,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
+  const d=driver(id);state={version:7,careerMode:"real",customDriver:null,seed:(Date.now()>>>0),driverId:id,originTeam:d.team,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:teams[d.team].speed,tyre:teams[d.team].tyre,reliability:teams[d.team].reliability,strategy:teams[d.team].strategy,trust:75,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
   renderTeamGrid();
 }
 function beginCustomSetup(){
   state=null;customDraft={backgroundId:"f2",adds:{rating:0,experience:0,consistency:0}};
   $("driverGrid").classList.add("hidden");$("teamGrid").classList.add("hidden");$("customCreator").classList.remove("hidden");
-  $("setupTitle").textContent="创建你的车手";$("setupStep").textContent="01 / 03";$("setupIntro").textContent="选择背景模板，再分配 6 点自由加点。单项最高 86，之后再选择你的第一支 F1 车队。";
+  $("setupTitle").textContent="创建你的车手";$("setupStep").textContent="01 / 03";$("setupIntro").textContent="选择背景模板，再分配 6 点自由加点。单项最高 82，之后再选择你的第一支 F1 车队。";
   $("customName").value=$("customName").value||"";
   $("customShort").value=$("customShort").value||"YOU";
   $("customNation").value=$("customNation").value||"中国";
   renderCustomCreator();showView("setup");
 }
 function customBackground(){return customBackgrounds.find(b=>b.id===customDraft.backgroundId)||customBackgrounds[1];}
-function customValue(key){return clamp(customBackground()[key]+(customDraft.adds[key]||0),0,86);}
+function customValue(key){return clamp(customBackground()[key]+(customDraft.adds[key]||0),0,82);}
 function customPointsUsed(){return Object.values(customDraft.adds).reduce((a,b)=>a+b,0);}
 function renderCustomCreator(){
   $("backgroundGrid").innerHTML=customBackgrounds.map(b=>`<button class="background-card ${b.id===customDraft.backgroundId?"selected":""}" data-background="${b.id}"><strong>${b.name}</strong><small>${b.desc}</small><span>速 ${b.rating} · 经 ${b.experience} · 稳 ${b.consistency}</span></button>`).join("");
@@ -306,7 +312,7 @@ function renderCustomCreator(){
 }
 function adjustCustomPoint(key,dir){
   const current=customDraft.adds[key]||0,used=customPointsUsed(),base=customBackground()[key];
-  if(dir>0&&(used>=6||current>=4||base+current>=86))return;
+  if(dir>0&&(used>=6||current>=4||base+current>=82))return;
   if(dir<0&&current<=0)return;
   customDraft.adds[key]=current+dir;renderCustomCreator();
 }
@@ -320,7 +326,7 @@ function createCustomDriver(){
   if(realDrivers().some(d=>d.num===num)){$("customError").textContent="这个车号已被现实车手使用，请换一个。";return;}
   const bg=customBackground();
   const customDriver={id:"player_custom",name,short,num,nationality:nation,background:bg.name,team:null,rating:customValue("rating"),experience:customValue("experience"),consistency:customValue("consistency")};
-  state={version:6,careerMode:"custom",customDriver,seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
+  state={version:7,careerMode:"custom",customDriver,seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
   state.customDriver.team=null;state.driverTeams[state.driverId]=null;$("customCreator").classList.add("hidden");renderTeamGrid();
 }
 function renderTeamGrid(){
@@ -519,10 +525,20 @@ function playerPerformance(r,c){
   if(r.type==="tyre")score+=(state.stats.tyre-75)*.14;
   if(r.type==="strategy")score+=(state.stats.strategy-75)*.14;
   if(r.type==="reliability")score+=(state.stats.reliability-75)*.14;
+  score-=customAdaptationPenalty(d,t);
   const incidentChance=clamp(.05+(c.risk+state.stats.risk-state.stats.reliability*.08)/100,.025,.32);
   let incident=null;
   if(random()<incidentChance){const bad=random();incident=bad<.18?"机械故障迫使你退赛":bad<.48?"一次慢进站让你损失大量时间":"比赛中的小失误让你掉出理想位置";score-=bad<.18?60:12+random()*8;}
   score+=(random()-.5)*10;return {score,incident};
+}
+function customAdaptationPenalty(d,t){
+  if(state.careerMode!=="custom"||d.id!==state.driverId)return 0;
+  const seasons=state.career?.seasons||0;
+  const seasonPenalty=seasons===0?2.8:seasons===1?1.2:0;
+  const experiencePenalty=Math.max(0,78-d.experience)*.03;
+  const consistencyPenalty=Math.max(0,78-d.consistency)*.02;
+  const eliteSeatPenalty=t.base>=84?(t.base-82)*.45:0;
+  return seasonPenalty+experiencePenalty+consistencyPenalty+eliteSeatPenalty;
 }
 function aiPerformanceDetail(d,r){
   const teamId=rosterTeam(d.id),t=teams[teamId],choice=r.choices[aiChoiceIndex(d,r)];
@@ -852,7 +868,7 @@ function resume(){state=load();if(!state)return beginSetup();setTheme(state.team
 // DOM event binding lives at the bottom so future file splitting can move
 // pure logic out first and leave startup wiring in game.js.
 
-$("newGameBtn").onclick=beginSetup;$("customGameBtn").onclick=beginCustomSetup;$("createCustomBtn").onclick=createCustomDriver;$("continueBtn").onclick=resume;$("setupBack").onclick=()=>{if(!$("customCreator").classList.contains("hidden")){customDraft=null;beginSetup();}else if(state&&state.phase==="team"&&!$("teamGrid").classList.contains("hidden")){state=null;beginSetup();}else showView("landing");};
+$("newGameBtn").onclick=beginSetup;$("customGameBtn").onclick=beginCustomSetup;$("createCustomBtn").onclick=createCustomDriver;$("continueBtn").onclick=resume;$("setupBack").onclick=()=>{if(!$("customCreator").classList.contains("hidden")){customDraft=null;state=null;showView("landing");}else if(state&&state.phase==="team"&&!$("teamGrid").classList.contains("hidden")){state=null;beginSetup();}else showView("landing");};
 $("saveExitBtn").onclick=()=>{save();showView("landing");updateContinue();};
 $("autoRaceBtn").onclick=autoRace;
 $("resultContinue").onclick=()=>{$("resultModal").classList.remove("open");if(pendingAction){const fn=pendingAction;pendingAction=null;fn();}};
