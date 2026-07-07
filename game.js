@@ -436,8 +436,7 @@ function renderAchievementOverview(){
 }
 function renderStats(){
   const labels={speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略",trust:"信任"};
-  const formText=teamFormSummary(state.teamId);
-  $("statBars").innerHTML=Object.entries(labels).map(([k,v])=>`<div class="stat-row"><span>${v}</span><div class="stat-track"><i style="width:${state.stats[k]}%"></i></div><b>${state.stats[k]}</b></div>`).join("")+(formText?`<div class="contract-terms muted">${escapeHtml(formText)}</div>`:"");
+  $("statBars").innerHTML=Object.entries(labels).map(([k,v])=>`<div class="stat-row"><span>${v}</span><div class="stat-track"><i style="width:${state.stats[k]}%"></i></div><b>${state.stats[k]}</b></div>`).join("");
   $("formLabel").textContent=state.stats.risk>=12?"高风险":state.stats.risk>=6?"进取":"稳定";
 }
 function standings(){return racingDrivers().map(d=>({...d,pts:state.points[d.id]||0,activeTeam:rosterTeam(d.id)})).sort((a,b)=>b.pts-a.pts||b.rating-a.rating);}
