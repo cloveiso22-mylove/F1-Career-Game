@@ -307,6 +307,10 @@ function migrateState(saved){
   saved.teamForm=saved.teamForm||{};
   saved.careerMode=saved.careerMode||"real";
   saved.customDriver=saved.customDriver||null;
+  if(saved.customDriver){
+    saved.customDriver.growthPoints=saved.customDriver.growthPoints||0;
+    saved.customDriver.growthLog=saved.customDriver.growthLog||[];
+  }
   if(saved.customDriver&&saved.driverTeams)saved.driverTeams[saved.customDriver.id]=saved.teamId||saved.customDriver.team||saved.driverTeams[saved.customDriver.id];
   saved.stats=normalizeStatsObject(saved.stats);
   saved.points=saved.points||{};
@@ -341,6 +345,13 @@ function beginCustomSetup(){
 }
 function customBackground(){return customBackgrounds.find(b=>b.id===customDraft.backgroundId)||customBackgrounds[1];}
 function customValue(key){return clamp(customBackground()[key]+(customDraft.adds[key]||0),0,82);}
+function customGrowthCap(){
+  const seasons=state?.career?.seasons||0;
+  if(seasons<2)return 86;
+  if(seasons<4)return 90;
+  return 94;
+}
+function customGrowthLabel(key){return {rating:"速度",experience:"经验",consistency:"稳定"}[key]||key;}
 function customPointsUsed(){return Object.values(customDraft.adds).reduce((a,b)=>a+b,0);}
 function renderCustomCreator(){
   $("backgroundGrid").innerHTML=customBackgrounds.map(b=>`<button class="background-card ${b.id===customDraft.backgroundId?"selected":""}" data-background="${b.id}"><strong>${b.name}</strong><small>${b.desc}</small><span>速 ${b.rating} · 经 ${b.experience} · 稳 ${b.consistency}</span></button>`).join("");
@@ -365,7 +376,7 @@ function createCustomDriver(){
   if(!name){$("customError").textContent="请输入车手姓名。";return;}
   if(realDrivers().some(d=>d.num===num)){$("customError").textContent="这个车号已被现实车手使用，请换一个。";return;}
   const bg=customBackground();
-  const customDriver={id:"player_custom",name,short,num,nationality:nation,background:bg.name,team:null,rating:customValue("rating"),experience:customValue("experience"),consistency:customValue("consistency")};
+  const customDriver={id:"player_custom",name,short,num,nationality:nation,background:bg.name,team:null,rating:customValue("rating"),experience:customValue("experience"),consistency:customValue("consistency"),growthPoints:0,growthLog:[]};
   state={version:8,careerMode:"custom",customDriver,teamForm:{},seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
   state.customDriver.team=null;state.driverTeams[state.driverId]=null;$("customCreator").classList.add("hidden");renderTeamGrid();
 }
@@ -464,6 +475,14 @@ function careerSummaryData(){
   return {rank,points,best,careerWins,careerPodiums};
 }
 function archiveStat(label,value){return `<div><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`;}
+function growthArchiveHtml(){
+  if(state.careerMode!=="custom"||!state.customDriver)return "";
+  const d=state.customDriver,cap=customGrowthCap(),points=d.growthPoints||0;
+  const keys=[["rating","速度"],["experience","经验"],["consistency","稳定"]];
+  const rows=keys.map(([key,label])=>`<div class="growth-row"><span>${label}</span><strong>${d[key]}</strong><button data-growth="${key}" ${points<=0||d[key]>=cap?"disabled":""}>+1</button></div>`).join("");
+  const log=(d.growthLog||[]).slice(-3).reverse().map(x=>`<small>${x.year}：+${x.points} 点 · P${x.rank} · ${escapeHtml(x.teammate)}</small>`).join("")||"<small>赛季结束后根据排名、胜场、队友对比和退赛数获得成长点。</small>";
+  return `<section class="archive-section"><h3>车手成长</h3><div class="growth-panel"><div class="growth-head"><strong>${points}</strong><span>可用成长点 · 当前上限 ${cap}</span></div>${rows}<div class="growth-log">${log}</div></div></section>`;
+}
 function renderCareerArchive(){
   const d=driver(state.driverId),c=currentContract(),contractTeam=teams[c.teamId]||teams[state.teamId],mate=c.teammateId?driver(c.teammateId):teammate();
   const summary=careerSummaryData(),records=[...(state.career?.records||[])].sort((a,b)=>b.year-a.year);
@@ -496,11 +515,24 @@ function renderCareerArchive(){
   ].join("")}</div></section>`;
   const recordRows=records.length?records.map(r=>`<div class="archive-record-row"><b>${r.year}</b><span>${escapeHtml(teams[r.teamId]?.zh||r.teamId||"-")}</span><span>P${r.rank}</span><span>${r.points} 分</span><span>${r.wins} 胜</span><span>${r.podiums} 台</span><small>${r.teammate?`${r.teammate.label} · ${r.teammate.pointsGap>=0?"+":""}${r.teammate.pointsGap} 分`:"无队友记录"}</small></div>`).join(""):`<p class="archive-empty">还没有完整赛季记录。</p>`;
   const transferRows=(state.history||[]).filter(h=>h.phase==="新赛季").slice().reverse().map(h=>`<div class="archive-transfer-row"><b>${escapeHtml(h.title||"新赛季")}</b><span>${escapeHtml(h.choice||"")}</span></div>`).join("")||`<p class="archive-empty">还没有转会或换季记录。</p>`;
-  $("careerArchiveFull").innerHTML=`${careerHtml}${contractHtml}${currentSeasonHtml}<section class="archive-section"><h3>历史赛季</h3><div class="archive-records">${recordRows}</div></section><section class="archive-section"><h3>转会 / 换季记录</h3><div class="archive-transfers">${transferRows}</div></section>`;
+  $("careerArchiveFull").innerHTML=`${careerHtml}${growthArchiveHtml()}${contractHtml}${currentSeasonHtml}<section class="archive-section"><h3>历史赛季</h3><div class="archive-records">${recordRows}</div></section><section class="archive-section"><h3>转会 / 换季记录</h3><div class="archive-transfers">${transferRows}</div></section>`;
+  document.querySelectorAll("[data-growth]").forEach(btn=>btn.onclick=()=>applyCustomGrowth(btn.dataset.growth));
 }
 function openCareerArchive(){
   renderCareerArchive();
   $("careerArchiveModal").classList.add("open");
+}
+function applyCustomGrowth(key){
+  if(state.careerMode!=="custom"||!state.customDriver)return;
+  const cap=customGrowthCap();
+  if((state.customDriver.growthPoints||0)<=0||state.customDriver[key]>=cap)return;
+  state.customDriver[key]++;
+  state.customDriver.growthPoints--;
+  state.customDriver.growthLog=state.customDriver.growthLog||[];
+  state.customDriver.growthLog.push({year:state.seasonYear,points:-1,rank:"训练",teammate:`加点：${customGrowthLabel(key)}`});
+  save();
+  renderDriverProfile();
+  renderCareerArchive();
 }
 function renderStats(){
   const labels={speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略",trust:"信任"};
@@ -750,9 +782,27 @@ function completeSeason(){
   state.career.totalPodiums+=state.podiums;
   state.career.records.push(record);
   state.seasonCompletedYear=state.seasonYear;
+  const growthLine=awardCustomGrowth(record);
   const teammateLine=teammateSeasonLine(teammateReview);
-  state.lastSeasonReview=`${state.seasonYear} 赛季：你以 ${me.pts} 分排名 P${rank}，取得 ${state.wins} 场胜利和 ${state.podiums} 次领奖台。${teammateLine?` ${teammateLine}`:""}`;
+  state.lastSeasonReview=`${state.seasonYear} 赛季：你以 ${me.pts} 分排名 P${rank}，取得 ${state.wins} 场胜利和 ${state.podiums} 次领奖台。${teammateLine?` ${teammateLine}`:""}${growthLine?` ${growthLine}`:""}`;
   return record;
+}
+function awardCustomGrowth(record){
+  if(state.careerMode!=="custom"||!state.customDriver)return "";
+  let points=2;
+  if(record.rank<=10)points++;
+  if(record.rank<=3)points++;
+  if(record.rank===1)points++;
+  if(record.wins>=2)points++;
+  if(record.podiums>=4)points++;
+  if(record.teammate?.beatTeammate)points++;
+  if(record.teammate?.level==="dominant")points++;
+  if(record.dnfs>=3)points--;
+  points=clamp(points,1,8);
+  state.customDriver.growthPoints=(state.customDriver.growthPoints||0)+points;
+  state.customDriver.growthLog=state.customDriver.growthLog||[];
+  state.customDriver.growthLog.push({year:record.year,points,rank:record.rank,teammate:record.teammate?.label||"无队友记录"});
+  return `自建成长：获得 ${points} 点成长点。`;
 }
 function teammateComparisonFromStandings(list=standings()){
   const mate=teammate();
