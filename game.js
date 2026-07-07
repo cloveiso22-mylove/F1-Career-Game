@@ -1,9 +1,17 @@
 "use strict";
 
+// ============================================================
+// 01. Core constants and static data
+// Keep these browser-global because the project runs by directly opening
+// index.html without a bundler or server.
+// ============================================================
+
 const SAVE_KEY = "finish-line-2026-save-v1";
 const POINTS = [25,18,15,12,10,8,6,4,2,1];
 const SPRINT_POINTS = [8,7,6,5,4,3,2,1];
 
+// Team, driver, development and calendar data. When this file is eventually
+// split, this whole data block should move to data.js first.
 const teams = {
   mclaren: {name:"McLaren", zh:"迈凯伦", color:"#ff8700", base:88, speed:90, tyre:88, reliability:82, strategy:79, desc:"高速弯效率出色，双车竞争会带来额外压力。"},
   mercedes:{name:"Mercedes", zh:"梅赛德斯", color:"#35d0ba", base:92, speed:91, tyre:87, reliability:91, strategy:88, desc:"动力与执行稳定，是争冠的标准答案。"},
@@ -180,6 +188,11 @@ const races = [
   ]}
 ];
 
+// ============================================================
+// 02. Runtime state, utilities and persistence
+// Owns state shape, save migrations, seeded randomness and tiny DOM helpers.
+// ============================================================
+
 let state = null;
 let pendingAction = null;
 const $ = id => document.getElementById(id);
@@ -230,6 +243,12 @@ function migrateState(saved){
 }
 function load(){try{return migrateState(JSON.parse(localStorage.getItem(SAVE_KEY)));}catch{return null;}}
 
+// ============================================================
+// 03. Career setup and roster management
+// Future custom-driver work should start here: add allDrivers(), then make
+// driver(), baseDriverTeams(), standings() and race generation use it.
+// ============================================================
+
 function renderDriverGrid(){
   $("driverGrid").innerHTML=drivers.map(d=>{const t=teams[d.team];return `<button class="driver-card" style="--card:${t.color}" data-driver="${d.id}"><span class="num">${d.num}</span><small>${t.zh} · ${d.short}</small><strong>${d.name}</strong><div class="driver-meta"><span>速度 ${d.rating}</span><span>经验 ${d.experience}</span><span>稳定 ${d.consistency}</span></div></button>`}).join("");
   document.querySelectorAll("[data-driver]").forEach(b=>b.onclick=()=>selectDriver(b.dataset.driver));
@@ -272,6 +291,12 @@ function teammate(){return drivers.filter(d=>d.id!==state.driverId&&rosterTeam(d
 function applyEffects(e){Object.entries(e||{}).forEach(([k,v])=>state.stats[k]=clamp((state.stats[k]||0)+v,k==="risk"?0:45,k==="risk"?30:99));}
 function progress(){return state.phase==="development"?(state.devIndex/4)*20:20+(state.raceIndex/races.length)*80;}
 
+// ============================================================
+// 04. Main game rendering and season dashboard
+// These functions write page state only; gameplay calculations should stay
+// in the sections below.
+// ============================================================
+
 function renderGame(){
   const d=driver(state.driverId),t=teams[state.teamId];setTheme(state.teamId);document.querySelector(".brand-mini span").textContent=state.seasonYear;$("autoRaceBtn").classList.toggle("hidden",state.phase!=="season");$("progressFill").style.width=`${progress()}%`;$("driverName").textContent=d.name;$("teamName").textContent=`${t.zh} · ${state.seasonYear} 赛季`;$("driverNumber").textContent=d.num;$("winsStat").textContent=state.wins;$("podiumsStat").textContent=state.podiums;$("pointsStat").textContent=state.points[d.id]||0;renderStats();renderStandings();renderContractOverview();renderAchievementOverview();
   if(state.phase==="development")renderDevelopment();else if(state.phase==="season")renderRace();else if(state.phase==="final")renderFinal();
@@ -304,12 +329,21 @@ function renderStandings(){const list=standings();$("standingsMini").innerHTML=l
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));}
 function rankMap(list){return Object.fromEntries(list.map((d,i)=>[d.id,i+1]));}
 function rankDeltaText(beforeRank,afterRank){if(!beforeRank||!afterRank||beforeRank===afterRank)return "—";const diff=beforeRank-afterRank;return diff>0?`↑${diff}`:`↓${Math.abs(diff)}`;}
+
+// ============================================================
+// 05. Pre-season development flow
+// ============================================================
+
 function renderDevelopment(){
   const s=development[state.devIndex];const carryText=state.devIndex===0&&state.lastSeasonReview?`${state.lastSeasonReview}\n\n车队已经根据上赛季结果调整基础赛车，现在需要确定新一年的研发方向。\n\n`:"";$("phaseChip").textContent=`${state.seasonYear} 季前研发`;$("roundLabel").textContent=`决策 ${state.devIndex+1} / ${development.length}`;$("raceCountry").textContent=`PRE-SEASON ${state.seasonYear}`;$("raceCode").textContent="R&D";$("storyKicker").textContent=s.kicker;$("storyTitle").textContent=state.devIndex===0&&state.lastSeasonReview?`${state.seasonYear}：在上一季基础上重新出发`:s.title;$("storyText").textContent=`${carryText}${s.text}`;$("circuitVisual").classList.remove("race-live");renderChoices(s.choices,i=>developmentChoice(i));
 }
 function renderChoices(items,handler){$("choices").innerHTML=items.map((c,i)=>`<button class="choice-btn" data-choice="${i}"><span class="choice-key">${String.fromCharCode(65+i)}</span><span><strong>${c.label}</strong><small>${c.desc}</small></span><span class="risk-tag">${c.tag||riskText(c.risk)}</span></button>`).join("");document.querySelectorAll("[data-choice]").forEach(b=>b.onclick=()=>handler(Number(b.dataset.choice)));}
 function riskText(n=0){return n>=6?"极高风险":n>=3?"进取":n<0?"稳健":"标准";}
 function developmentChoice(index){const s=development[state.devIndex],c=s.choices[index];applyEffects(c.effects);state.history.push({phase:"研发",title:s.title,choice:c.label});state.devIndex++;if(state.devIndex>=development.length){state.phase="season";state.raceIndex=0;}save();renderGame();}
+
+// ============================================================
+// 06. Race logic, AI strategy and race-result reports
+// ============================================================
 
 function championshipSituation(isFinalRound=false){
   const list=standings();
@@ -493,6 +527,8 @@ function renderRaceReport(report){
   target.innerHTML=`<div class="race-report-grid"><section><h3>本站前十</h3>${top10}</section><section>${focusDriverCard("队友表现",teammateEntry)}${focusDriverCard("争冠对手",rivalEntry)}<div class="race-report-focus"><h4>关键事件</h4><p>${escapeHtml(incidents.length?incidents.join("；"):"本场没有重大事故，名次主要由速度和策略决定。")}</p></div>${sprintText}</section></div>`;
 }
 
+// Season completion is part of the contract/market flow because it creates
+// the record used by offers, negotiation chance and next-season adjustments.
 function completeSeason(){
   if(state.seasonCompletedYear===state.seasonYear)return state.career.records[state.career.records.length-1];
   const list=standings();
@@ -508,6 +544,10 @@ function completeSeason(){
   state.lastSeasonReview=`${state.seasonYear} 赛季：你以 ${me.pts} 分排名 P${rank}，取得 ${state.wins} 场胜利和 ${state.podiums} 次领奖台。`;
   return record;
 }
+// ============================================================
+// 07. Season completion, contracts, market and negotiation
+// ============================================================
+
 const negotiationTerms=[
   {id:"numberOne",label:"一号车手地位",desc:"信任提高、压力下降，但强队更难接受。",difficulty:18},
   {id:"priorityResources",label:"更多研发资源",desc:"下赛季速度和策略收益更高，年度期待同步上升。",difficulty:15},
@@ -723,6 +763,10 @@ function startNextSeason(contract=null){
   save();showView("game");renderGame();
 }
 
+// ============================================================
+// 08. Final screens and app event binding
+// ============================================================
+
 function finalDescriptor(rank){
   if(rank===1&&state.wins>=4)return ["统治级世界冠军","你把速度、研发和比赛判断连成了一条完整的冠军路线。这不是运气，而是一整个赛季的控制力。"];
   if(rank===1)return [state.seasonYear+" 世界冠军","你并非每站都最快，但在决定赛季的节点上几乎没有犯错。稳定最终变成了冠军。"];
@@ -737,6 +781,9 @@ function renderFinal(){
   completeSeason();const list=standings(),rank=list.findIndex(d=>d.id===state.driverId)+1,[title,summary]=finalDescriptor(rank);const me=list[rank-1],reference=rank===1?list[1]:list[0],gap=me.pts-reference.pts;const pointsSummary=rank===1?`最终以 ${me.pts} 分夺冠，领先 ${reference.name} ${gap} 分。`:`最终以 ${me.pts} 分排名 P${rank}，距离冠军 ${reference.name} 相差 ${Math.abs(gap)} 分。`;setTheme(state.teamId);$("finalSeasonLabel").textContent=`${state.seasonYear} SEASON COMPLETE · CAREER ${state.career.seasons}`;$("nextSeasonBtn").textContent=`查看 ${state.seasonYear+1} 车手市场`;$("finalRank").textContent=`P${rank}`;$("finalTitle").textContent=title;$("finalSummary").textContent=`${pointsSummary}${summary}`;$("finalStats").innerHTML=`<div><strong>${state.points[state.driverId]}</strong><span>本季积分</span></div><div><strong>${state.wins}</strong><span>本季胜场</span></div><div><strong>${state.career.titles}</strong><span>生涯冠军</span></div><div><strong>${state.career.seasons}</strong><span>完成赛季</span></div>`;save();showView("final");
 }
 function resume(){state=load();if(!state)return beginSetup();setTheme(state.teamId||state.originTeam);if(state.phase==="team"){showView("setup");renderTeamGrid();}else if(state.phase==="final")renderFinal();else if(state.phase==="market")renderMarket();else{showView("game");renderGame();}}
+
+// DOM event binding lives at the bottom so future file splitting can move
+// pure logic out first and leave startup wiring in game.js.
 
 $("newGameBtn").onclick=beginSetup;$("continueBtn").onclick=resume;$("setupBack").onclick=()=>{if(state&&state.phase==="team"&&!$("teamGrid").classList.contains("hidden")){state=null;beginSetup();}else showView("landing");};
 $("saveExitBtn").onclick=()=>{save();showView("landing");updateContinue();};
