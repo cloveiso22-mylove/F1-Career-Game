@@ -9,6 +9,9 @@
 const SAVE_KEY = "finish-line-2026-save-v1";
 const POINTS = [25,18,15,12,10,8,6,4,2,1];
 const SPRINT_POINTS = [8,7,6,5,4,3,2,1];
+const PLAYER_PERFORMANCE_BASE_OFFSET = -6;
+const PLAYER_PERFORMANCE_CAP = 94;
+const PLAYER_TRUST_CAP = 96;
 
 // Team, driver, development and calendar data. When this file is eventually
 // split, this whole data block should move to data.js first.
@@ -231,6 +234,22 @@ function effectiveTeam(teamId){
   TEAM_PERFORMANCE_KEYS.forEach(k=>merged[k]=clamp(Math.round((base[k]||0)+(form[k]||0)),k==="base"?55:45,k==="base"?96:99));
   return merged;
 }
+function playerBaseStats(teamId){
+  const t=effectiveTeam(teamId);
+  return {
+    speed:clamp(t.speed+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP),
+    tyre:clamp(t.tyre+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP),
+    reliability:clamp(t.reliability+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP),
+    strategy:clamp(t.strategy+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP)
+  };
+}
+function normalizeStatsObject(stats){
+  if(!stats)return stats;
+  ["speed","tyre","reliability","strategy"].forEach(k=>stats[k]=clamp(Math.round(stats[k]||45),45,PLAYER_PERFORMANCE_CAP));
+  stats.trust=clamp(Math.round(stats.trust??72),45,PLAYER_TRUST_CAP);
+  stats.risk=clamp(Math.round(stats.risk||0),0,30);
+  return stats;
+}
 function teamFormSummary(teamId){
   const form=state?.teamForm?.[teamId];
   if(!form)return "";
@@ -289,6 +308,7 @@ function migrateState(saved){
   saved.careerMode=saved.careerMode||"real";
   saved.customDriver=saved.customDriver||null;
   if(saved.customDriver&&saved.driverTeams)saved.driverTeams[saved.customDriver.id]=saved.teamId||saved.customDriver.team||saved.driverTeams[saved.customDriver.id];
+  saved.stats=normalizeStatsObject(saved.stats);
   saved.points=saved.points||{};
   if(saved.driverId&&!Object.prototype.hasOwnProperty.call(saved.points,saved.driverId))saved.points[saved.driverId]=0;
   return saved;
@@ -356,7 +376,7 @@ function renderTeamGrid(){
 }
 function chooseTeam(teamId){
   movePlayerToTeam(teamId);
-  const t=effectiveTeam(teamId);state.stats.speed=t.speed;state.stats.tyre=t.tyre;state.stats.reliability=t.reliability;state.stats.strategy=t.strategy;state.phase="development";
+  const t=effectiveTeam(teamId),baseStats=playerBaseStats(teamId);state.stats.speed=baseStats.speed;state.stats.tyre=baseStats.tyre;state.stats.reliability=baseStats.reliability;state.stats.strategy=baseStats.strategy;state.phase="development";
   state.currentContract={teamId,role:"新赛季合同",target:"完成首个完整赛季，建立车队信任。",pressure:72,trust:75,developmentRoom:clamp(100-t.base,8,38),baseDelta:0,teammateId:teammate()?.id||null,home:teamId===state.originTeam,terms:[],length:1,year:state.seasonYear};
   allDrivers().forEach(d=>state.points[d.id]=0);save();setTheme(teamId);showView("game");renderGame();
 }
@@ -381,7 +401,9 @@ function rosterTeam(driverId){
   return driver(driverId)?.team||null;
 }
 function teammate(){return allDrivers().filter(d=>d.id!==state.driverId&&rosterTeam(d.id)===state.teamId).sort((a,b)=>b.rating-a.rating)[0]||driver(state.swapDriverId);}
-function applyEffects(e){Object.entries(e||{}).forEach(([k,v])=>state.stats[k]=clamp((state.stats[k]||0)+v,k==="risk"?0:45,k==="risk"?30:99));}
+function applyEffects(e){
+  Object.entries(e||{}).forEach(([k,v])=>state.stats[k]=clamp((state.stats[k]||0)+v,k==="risk"?0:45,k==="risk"?30:k==="trust"?PLAYER_TRUST_CAP:PLAYER_PERFORMANCE_CAP));
+}
 function progress(){return state.phase==="development"?(state.devIndex/4)*20:20+(state.raceIndex/races.length)*80;}
 
 // ============================================================
@@ -1013,7 +1035,7 @@ function generateTeamForm(record,contract=null){
 function startNextSeason(contract=null){
   const record=completeSeason();
   state.teamForm=generateTeamForm(record,contract);
-  const t=effectiveTeam(state.teamId);
+  const t=playerBaseStats(state.teamId);
   ["speed","tyre","reliability","strategy"].forEach(key=>{state.stats[key]=Math.round(state.stats[key]*.7+t[key]*.3);});
   let impact="";
   if(record.rank===1){
@@ -1044,8 +1066,8 @@ function startNextSeason(contract=null){
   }
   const formText=teamFormSummary(state.teamId);
   if(formText)impact+=`\n年度技术变化：${formText}。`;
-  ["speed","tyre","reliability","strategy","trust"].forEach(key=>state.stats[key]=clamp(Math.round(state.stats[key]),45,99));
   state.stats.risk=clamp(Math.round(state.stats.risk*.45),0,30);
+  normalizeStatsObject(state.stats);
   state.lastSeasonReview=`${state.lastSeasonReview}\n${impact}`;
   state.seasonYear++;
   state.marketOffers=null;
