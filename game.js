@@ -409,7 +409,10 @@ function bestCareerRank(){
 }
 function renderAchievementOverview(){
   const list=standings(),rank=list.findIndex(d=>d.id===state.driverId)+1,points=state.points[state.driverId]||0,best=bestCareerRank();
-  $("achievementInfo").innerHTML=`<div class="achievement-grid"><div><strong>P${rank}</strong><span>本季排名</span></div><div><strong>${points}</strong><span>本季积分</span></div><div><strong>${state.wins}</strong><span>本季胜场</span></div><div><strong>${state.podiums}</strong><span>本季领奖台</span></div><div><strong>${state.career?.titles||0}</strong><span>生涯冠军</span></div><div><strong>${state.career?.totalWins||0}</strong><span>生涯胜场</span></div><div><strong>${state.career?.totalPodiums||0}</strong><span>生涯领奖台</span></div><div><strong>${best?`P${best}`:"-"}</strong><span>最佳排名</span></div></div>`;
+  const seasonCounted=state.seasonCompletedYear===state.seasonYear;
+  const careerWins=(state.career?.totalWins||0)+(seasonCounted?0:state.wins);
+  const careerPodiums=(state.career?.totalPodiums||0)+(seasonCounted?0:state.podiums);
+  $("achievementInfo").innerHTML=`<div class="achievement-grid"><div><strong>P${rank}</strong><span>本季排名</span></div><div><strong>${points}</strong><span>本季积分</span></div><div><strong>${state.wins}</strong><span>本季胜场</span></div><div><strong>${state.podiums}</strong><span>本季领奖台</span></div><div><strong>${state.career?.titles||0}</strong><span>生涯冠军</span></div><div><strong>${careerWins}</strong><span>生涯胜场</span></div><div><strong>${careerPodiums}</strong><span>生涯领奖台</span></div><div><strong>${best?`P${best}`:"-"}</strong><span>最佳排名</span></div></div>`;
 }
 function renderStats(){
   const labels={speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略",trust:"信任"};
@@ -809,13 +812,16 @@ function marketOfferCard(o,i,record){
   const activeOffers=generateMarketOffers().filter(offer=>!negotiationInfo(offer.teamId).withdrawn).length;
   const safetyNote=!withdrawn&&activeOffers<=1?`<div class="offer-result">最后一份有效报价会保留原合同，但车队仍可能拒绝额外条件。</div>`:"";
   const proofNote=o.proof?`<div class="offer-terms">证明合同：强队愿意续约，但信任低、压力高，需要用稳定拿分证明席位。</div>`:"";
-  return `<article class="offer-card ${withdrawn?"withdrawn":""}" style="--card:${t.color}"><small>${o.home?"CURRENT TEAM":"NEW CONTRACT"}</small><h2>${t.zh}</h2><div class="offer-role">${o.role}</div><p class="offer-target">${o.target}</p><div class="offer-meta"><div><strong>${o.pressure}</strong><span>压力</span></div><div><strong>${o.trust}</strong><span>初始信任</span></div><div><strong>${o.developmentRoom}</strong><span>研发空间</span></div><div><strong>${o.baseDelta>=0?"+":""}${o.baseDelta}</strong><span>赛车修正</span></div></div><div class="offer-teammate">预计队友：${mate?mate.name:"待定"}</div><div class="offer-teammate">谈判耐心：${withdrawn?"报价已撤回":`${patienceLeft} / ${o.profile?.patience||2}`}</div>${proofNote}${terms}${info.lastResult?`<div class="offer-result">${escapeHtml(info.lastResult)}</div>`:""}${safetyNote}<div class="offer-actions"><button class="offer-action" data-offer="${i}" ${withdrawn?"disabled":""}>接受合同</button><button class="offer-action ghost" data-negotiate="${i}" ${withdrawn?"disabled":""}>谈判</button></div></article>`;
+  const canNegotiate=!withdrawn&&patienceLeft>0;
+  const patienceNote=!withdrawn&&patienceLeft<=0?`<div class="offer-result">谈判空间已耗尽，原合同仍可接受。</div>`:"";
+  return `<article class="offer-card ${withdrawn?"withdrawn":""}" style="--card:${t.color}"><small>${o.home?"CURRENT TEAM":"NEW CONTRACT"}</small><h2>${t.zh}</h2><div class="offer-role">${o.role}</div><p class="offer-target">${o.target}</p><div class="offer-meta"><div><strong>${o.pressure}</strong><span>压力</span></div><div><strong>${o.trust}</strong><span>初始信任</span></div><div><strong>${o.developmentRoom}</strong><span>研发空间</span></div><div><strong>${o.baseDelta>=0?"+":""}${o.baseDelta}</strong><span>赛车修正</span></div></div><div class="offer-teammate">预计队友：${mate?mate.name:"待定"}</div><div class="offer-teammate">谈判耐心：${withdrawn?"报价已撤回":`${patienceLeft} / ${o.profile?.patience||2}`}</div>${proofNote}${terms}${info.lastResult?`<div class="offer-result">${escapeHtml(info.lastResult)}</div>`:""}${safetyNote}${patienceNote}<div class="offer-actions"><button class="offer-action" data-offer="${i}" ${withdrawn?"disabled":""}>接受合同</button><button class="offer-action ghost" data-negotiate="${i}" ${canNegotiate?"":"disabled"}>${canNegotiate?"谈判":"无谈判空间"}</button></div></article>`;
 }
 function termLabel(id){return negotiationTerms.find(t=>t.id===id)?.label||id;}
 function openNegotiation(index){
   const record=completeSeason(),offer=generateMarketOffers()[index];if(!offer)return;
   const info=negotiationInfo(offer.teamId);if(info.withdrawn)return;
   const chance=negotiationChance(offer,["priorityResources"],record,info),left=Math.max(0,(offer.profile?.patience||2)-info.attempts);
+  if(left<=0)return;
   const activeOffers=generateMarketOffers().filter(o=>!negotiationInfo(o.teamId).withdrawn).length;
   const safetyText=activeOffers<=1?"这是最后一份有效报价，原合同不会撤回，但额外条件可能被拒绝。":"强队更难让出地位和目标，中下游车队更愿意给资源与长期合同。";
   $("negotiationPanel").classList.remove("hidden");
@@ -826,10 +832,12 @@ function openNegotiation(index){
 function closeNegotiation(){$("negotiationPanel").classList.add("hidden");$("negotiationPanel").innerHTML="";}
 function submitNegotiation(index){
   const record=completeSeason(),offers=generateMarketOffers(),offer=offers[index];if(!offer)return;
+  const info=negotiationInfo(offer.teamId);
+  if(Math.max(0,(offer.profile?.patience||2)-info.attempts)<=0){$("negotiationNote").textContent="谈判空间已耗尽，原合同仍可接受。";return;}
   const selected=[...$("negotiationPanel").querySelectorAll("input[type='checkbox']:checked:not(:disabled)")].map(x=>x.value);
   if(selected.length===0){$("negotiationNote").textContent="至少选择一个新条件，或者直接接受原合同。";return;}
   if(selected.length>2){$("negotiationNote").textContent="第一版谈判每次最多选择 2 个条件。";return;}
-  const info=negotiationInfo(offer.teamId),chance=negotiationChance(offer,selected,record,info),roll=random()*100;
+  const chance=negotiationChance(offer,selected,record,info),roll=random()*100;
   info.attempts++;
   let accepted=[];
   if(roll<=chance)accepted=selected;
