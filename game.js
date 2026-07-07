@@ -222,6 +222,21 @@ function baseDriverTeams(){
 }
 function showView(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===id));window.scrollTo(0,0);}
 function setTheme(teamId){document.documentElement.style.setProperty("--team",teams[teamId]?.color||"#58d3ff");}
+const TEAM_PERFORMANCE_KEYS=["base","speed","tyre","reliability","strategy"];
+function effectiveTeam(teamId){
+  const base=teams[teamId];
+  if(!base)return null;
+  const form=state?.teamForm?.[teamId]||{};
+  const merged={...base,form};
+  TEAM_PERFORMANCE_KEYS.forEach(k=>merged[k]=clamp(Math.round((base[k]||0)+(form[k]||0)),k==="base"?55:45,k==="base"?96:99));
+  return merged;
+}
+function teamFormSummary(teamId){
+  const form=state?.teamForm?.[teamId];
+  if(!form)return "";
+  const parts=TEAM_PERFORMANCE_KEYS.filter(k=>form[k]).map(k=>`${{base:"基础",speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略"}[k]} ${form[k]>0?"+":""}${form[k]}`);
+  return parts.length?`${form.note||"年度技术状态变化"}：${parts.join(" · ")}`:(form.note||"");
+}
 function save(){if(state)localStorage.setItem(SAVE_KEY,JSON.stringify(state));updateContinue();}
 function updateContinue(){ $("continueBtn").classList.toggle("hidden",!localStorage.getItem(SAVE_KEY)); }
 function migrateState(saved){
@@ -257,6 +272,10 @@ function migrateState(saved){
     }
     saved.version=7;
   }
+  if((saved.version||1)<8){
+    saved.teamForm=saved.teamForm||{};
+    saved.version=8;
+  }
   saved.seasonYear=saved.seasonYear||2026;
   saved.career=saved.career||{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]};
   saved.career.records=saved.career.records||[];
@@ -266,6 +285,7 @@ function migrateState(saved){
   saved.marketOffers=saved.marketOffers||null;
   saved.currentContract=saved.currentContract||null;
   saved.negotiations=saved.negotiations||null;
+  saved.teamForm=saved.teamForm||{};
   saved.careerMode=saved.careerMode||"real";
   saved.customDriver=saved.customDriver||null;
   if(saved.customDriver&&saved.driverTeams)saved.driverTeams[saved.customDriver.id]=saved.teamId||saved.customDriver.team||saved.driverTeams[saved.customDriver.id];
@@ -287,7 +307,7 @@ function renderDriverGrid(){
 }
 function beginSetup(){state=null;customDraft=null;$("customCreator").classList.add("hidden");$("driverGrid").classList.remove("hidden");$("teamGrid").classList.add("hidden");$("setupTitle").textContent="选择你的车手";$("setupStep").textContent="01 / 02";$("setupIntro").textContent="每位车手拥有不同的速度、经验和稳定性。选择后仍可决定新赛季效力的车队。";renderDriverGrid();showView("setup");}
 function selectDriver(id){
-  const d=driver(id);state={version:7,careerMode:"real",customDriver:null,seed:(Date.now()>>>0),driverId:id,originTeam:d.team,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:teams[d.team].speed,tyre:teams[d.team].tyre,reliability:teams[d.team].reliability,strategy:teams[d.team].strategy,trust:75,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
+  const d=driver(id),t=teams[d.team];state={version:8,careerMode:"real",customDriver:null,teamForm:{},seed:(Date.now()>>>0),driverId:id,originTeam:d.team,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:t.speed,tyre:t.tyre,reliability:t.reliability,strategy:t.strategy,trust:75,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
   renderTeamGrid();
 }
 function beginCustomSetup(){
@@ -326,7 +346,7 @@ function createCustomDriver(){
   if(realDrivers().some(d=>d.num===num)){$("customError").textContent="这个车号已被现实车手使用，请换一个。";return;}
   const bg=customBackground();
   const customDriver={id:"player_custom",name,short,num,nationality:nation,background:bg.name,team:null,rating:customValue("rating"),experience:customValue("experience"),consistency:customValue("consistency")};
-  state={version:7,careerMode:"custom",customDriver,seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
+  state={version:8,careerMode:"custom",customDriver,teamForm:{},seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
   state.customDriver.team=null;state.driverTeams[state.driverId]=null;$("customCreator").classList.add("hidden");renderTeamGrid();
 }
 function renderTeamGrid(){
@@ -336,7 +356,7 @@ function renderTeamGrid(){
 }
 function chooseTeam(teamId){
   movePlayerToTeam(teamId);
-  const t=teams[teamId];state.stats.speed=t.speed;state.stats.tyre=t.tyre;state.stats.reliability=t.reliability;state.stats.strategy=t.strategy;state.phase="development";
+  const t=effectiveTeam(teamId);state.stats.speed=t.speed;state.stats.tyre=t.tyre;state.stats.reliability=t.reliability;state.stats.strategy=t.strategy;state.phase="development";
   state.currentContract={teamId,role:"新赛季合同",target:"完成首个完整赛季，建立车队信任。",pressure:72,trust:75,developmentRoom:clamp(100-t.base,8,38),baseDelta:0,teammateId:teammate()?.id||null,home:teamId===state.originTeam,terms:[],length:1,year:state.seasonYear};
   allDrivers().forEach(d=>state.points[d.id]=0);save();setTheme(teamId);showView("game");renderGame();
 }
@@ -395,7 +415,7 @@ function renderDriverProfile(){
   card.classList.remove("hidden");
 }
 function currentContract(){
-  const t=teams[state.teamId],mate=teammate();
+  const t=effectiveTeam(state.teamId),mate=teammate();
   return state.currentContract||{teamId:state.teamId,role:"赛季基础合同",target:"完成本赛季目标，争取更好的市场报价。",pressure:state.stats.risk>=10?82:72,trust:state.stats.trust||75,developmentRoom:clamp(100-t.base,8,38),baseDelta:0,teammateId:mate?.id||null,terms:[],length:1,year:state.seasonYear};
 }
 function renderContractOverview(){
@@ -416,7 +436,8 @@ function renderAchievementOverview(){
 }
 function renderStats(){
   const labels={speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略",trust:"信任"};
-  $("statBars").innerHTML=Object.entries(labels).map(([k,v])=>`<div class="stat-row"><span>${v}</span><div class="stat-track"><i style="width:${state.stats[k]}%"></i></div><b>${state.stats[k]}</b></div>`).join("");
+  const formText=teamFormSummary(state.teamId);
+  $("statBars").innerHTML=Object.entries(labels).map(([k,v])=>`<div class="stat-row"><span>${v}</span><div class="stat-track"><i style="width:${state.stats[k]}%"></i></div><b>${state.stats[k]}</b></div>`).join("")+(formText?`<div class="contract-terms muted">${escapeHtml(formText)}</div>`:"");
   $("formLabel").textContent=state.stats.risk>=12?"高风险":state.stats.risk>=6?"进取":"稳定";
 }
 function standings(){return racingDrivers().map(d=>({...d,pts:state.points[d.id]||0,activeTeam:rosterTeam(d.id)})).sort((a,b)=>b.pts-a.pts||b.rating-a.rating);}
@@ -524,7 +545,7 @@ function driverRaceContext(d){
   return {rank,gap,leader};
 }
 function aiChoiceIndex(d,r){
-  const teamId=rosterTeam(d.id),t=teams[teamId],ctx=driverRaceContext(d);
+  const teamId=rosterTeam(d.id),t=effectiveTeam(teamId),ctx=driverRaceContext(d);
   const urgency=ctx.rank===1?0:clamp(Math.abs(ctx.gap)/35,0,2.4);
   let bestIndex=0,bestScore=-Infinity;
   r.choices.forEach((choice,index)=>{
@@ -543,7 +564,7 @@ function aiChoiceIndex(d,r){
   return bestIndex;
 }
 function playerPerformance(r,c){
-  const d=driver(state.driverId),t=teams[state.teamId];let score=d.rating*.42+t.base*.18+state.stats.speed*.14+state.stats.tyre*.08+state.stats.strategy*.08+state.stats.reliability*.05+strategicRaceEffect(r,c,state.stats);
+  const d=driver(state.driverId),t=effectiveTeam(state.teamId);let score=d.rating*.42+t.base*.18+state.stats.speed*.14+state.stats.tyre*.08+state.stats.strategy*.08+state.stats.reliability*.05+strategicRaceEffect(r,c,state.stats);
   if(r.type==="speed")score+=(state.stats.speed-75)*.12;
   if(r.type==="tyre")score+=(state.stats.tyre-75)*.14;
   if(r.type==="strategy")score+=(state.stats.strategy-75)*.14;
@@ -564,7 +585,7 @@ function customAdaptationPenalty(d,t){
   return seasonPenalty+experiencePenalty+consistencyPenalty+eliteSeatPenalty;
 }
 function aiPerformanceDetail(d,r){
-  const teamId=rosterTeam(d.id),t=teams[teamId],choice=r.choices[aiChoiceIndex(d,r)];
+  const teamId=rosterTeam(d.id),t=effectiveTeam(teamId),choice=r.choices[aiChoiceIndex(d,r)];
   let s=d.rating*.52+t.base*.28+t.reliability*.08+t.strategy*.07+strategicRaceEffect(r,choice,t)*.65+(random()-.5)*10;
   if(r.type==="speed")s+=(t.speed-75)*.06;
   if(r.type==="tyre")s+=(t.tyre-75)*.07;
@@ -685,7 +706,7 @@ function negotiationInfo(teamId){
   return n.teams[teamId];
 }
 function teamNegotiationProfile(teamId,record){
-  const t=teams[teamId],home=teamId===state.teamId;
+  const t=effectiveTeam(teamId),home=teamId===state.teamId;
   return {
     patience:clamp(Math.round(2+(home?1:0)+(t.base<78?1:0)-(t.base>=88&&record.rank>3?1:0)),1,3),
     budget:clamp(Math.round(100-t.base+(record.rank<=3?10:0)+(home?5:0)),8,42),
@@ -695,7 +716,7 @@ function teamNegotiationProfile(teamId,record){
   };
 }
 function termDifficulty(termId,offer,record){
-  const profile=offer.profile||teamNegotiationProfile(offer.teamId,record),t=teams[offer.teamId];
+  const profile=offer.profile||teamNegotiationProfile(offer.teamId,record),t=effectiveTeam(offer.teamId);
   if(termId==="numberOne")return 20+Math.max(0,t.base-76)*.45-profile.statusFlex*.16;
   if(termId==="priorityResources")return 18-profile.budget*.28+(t.base>=88?7:0);
   if(termId==="lowerTarget")return 10+Math.max(0,profile.ambition-76)*.28;
@@ -721,10 +742,10 @@ function applyOfferTerms(offer,terms){
   return next;
 }
 function isProofOffer(teamId,rank){
-  return teams[teamId].base>=84&&rank>6&&rank<=10;
+  return effectiveTeam(teamId).base>=84&&rank>6&&rank<=10;
 }
 function offerRole(teamId,rank){
-  const base=teams[teamId].base;
+  const base=effectiveTeam(teamId).base;
   if(isProofOffer(teamId,rank))return "证明合同";
   if(base>=86&&rank<=3)return "争冠核心";
   if(base>=82)return "领奖台领袖";
@@ -732,7 +753,7 @@ function offerRole(teamId,rank){
   return "重建领袖";
 }
 function offerTarget(teamId,rank){
-  const base=teams[teamId].base;
+  const base=effectiveTeam(teamId).base;
   if(isProofOffer(teamId,rank))return "用稳定积分证明席位价值，至少压缩与队友的差距。";
   if(base>=86)return rank<=3?"延续争冠，至少拿到 3 场胜利。":"重返争冠集团，年度前五。";
   if(base>=78)return "稳定领奖台竞争，冲击至少 1 场胜利。";
@@ -743,7 +764,7 @@ function projectedTeammate(teamId){
   return racingDrivers().filter(d=>d.id!==state.driverId&&rosterTeam(d.id)===teamId).sort((a,b)=>b.rating-a.rating)[0]||realDrivers().filter(d=>d.id!==state.driverId&&d.team===teamId).sort((a,b)=>b.rating-a.rating)[0];
 }
 function buildOffer(teamId,record,index){
-  const t=teams[teamId],rank=record.rank,home=teamId===state.teamId;
+  const t=effectiveTeam(teamId),rank=record.rank,home=teamId===state.teamId;
   const proof=isProofOffer(teamId,rank);
   const pressure=clamp(Math.round(t.base+(proof?9:rank<=3?8:rank<=8?3:-2)+(home?-4:2)),55,96);
   const room=clamp(Math.round(100-t.base+(rank>10?8:rank>3?4:0)),6,38);
@@ -753,7 +774,7 @@ function buildOffer(teamId,record,index){
   return {teamId,role:home?"续约 · "+offerRole(teamId,rank):offerRole(teamId,rank),target:offerTarget(teamId,rank),pressure,trust:clamp(86-pressure+record.podiums*2+(home?10:0)+(proof?-6:0),42,90),developmentRoom:room,baseDelta,teammateId:mate?.id||null,home,index,terms:[],length:1,techRisk:0,profile,proof};
 }
 function marketInterest(teamId,record){
-  const t=teams[teamId],rank=record.rank;
+  const t=effectiveTeam(teamId),rank=record.rank;
   let interest=t.base*.45+record.points*.035+record.wins*3+record.podiums*1.4-record.dnfs*2;
   if(teamId===state.teamId)interest+=18;
   if(rank===1)interest+=22;
@@ -768,7 +789,7 @@ function generateMarketOffers(){
   if(state.marketOffers&&state.marketOffers.year===state.seasonYear)return state.marketOffers.offers;
   let candidates=Object.keys(teams).filter(teamId=>{
     if(teamId===state.teamId)return true;
-    const base=teams[teamId].base,rank=record.rank;
+    const base=effectiveTeam(teamId).base,rank=record.rank;
     if(rank===1)return true;
     if(rank<=3)return base>=78;
     if(rank<=6)return base>=70&&base<=92;
@@ -856,9 +877,32 @@ function submitNegotiation(index){
   save();
   renderMarket();
 }
+function randInt(min,max){return Math.floor(random()*(max-min+1))+min;}
+function generateTeamForm(record,contract=null){
+  const form={};
+  Object.keys(teams).forEach(teamId=>{
+    const t=teams[teamId],isPlayerTeam=teamId===state.teamId;
+    const catchup=t.base>=86?-1:t.base>=78?0:t.base>=70?1:2;
+    const contractBoost=contract?.teamId===teamId&&contract.terms?.includes("priorityResources")?1:0;
+    const championTax=isPlayerTeam&&record.rank===1?-1:0;
+    const rebuildBoost=isPlayerTeam&&record.rank>10?1:0;
+    const deltas={
+      base:clamp(randInt(-2,2)+catchup+contractBoost+championTax+rebuildBoost,-3,3),
+      speed:clamp(randInt(-3,3)+contractBoost+rebuildBoost+championTax,-4,4),
+      tyre:clamp(randInt(-2,2)+(t.tyre<72?1:0),-3,3),
+      reliability:clamp(randInt(-3,3)+(t.reliability<70?1:0),-4,4),
+      strategy:clamp(randInt(-2,2)+(t.strategy<72?1:0),-3,3)
+    };
+    const total=TEAM_PERFORMANCE_KEYS.reduce((sum,k)=>sum+Math.abs(deltas[k]),0);
+    const note=total>=10?"年度技术路线变化明显":deltas.base>=2?"规则窗口利用出色":deltas.base<=-2?"规则平衡带来压力":catchup>0?"重建项目获得追赶空间":"年度技术状态小幅波动";
+    if(total>0)form[teamId]={...deltas,note};
+  });
+  return form;
+}
 function startNextSeason(contract=null){
   const record=completeSeason();
-  const t=teams[state.teamId];
+  state.teamForm=generateTeamForm(record,contract);
+  const t=effectiveTeam(state.teamId);
   ["speed","tyre","reliability","strategy"].forEach(key=>{state.stats[key]=Math.round(state.stats[key]*.7+t[key]*.3);});
   let impact="";
   if(record.rank===1){
@@ -887,6 +931,8 @@ function startNextSeason(contract=null){
     impact+=`\n合同选择：${contract.fromTeam&&contract.fromTeam!==teams[contract.teamId].zh?`离开 ${contract.fromTeam}，加盟 `:"续约 "}${teams[contract.teamId].zh}，定位为${contract.role.replace("续约 · ","")}。${mate?`新队友是 ${mate.name}。`:""}`;
     if(contract.terms?.length)impact+=`谈判条款：${contract.terms.map(termLabel).join("、")}。`;
   }
+  const formText=teamFormSummary(state.teamId);
+  if(formText)impact+=`\n年度技术变化：${formText}。`;
   ["speed","tyre","reliability","strategy","trust"].forEach(key=>state.stats[key]=clamp(Math.round(state.stats[key]),45,99));
   state.stats.risk=clamp(Math.round(state.stats.risk*.45),0,30);
   state.lastSeasonReview=`${state.lastSeasonReview}\n${impact}`;
