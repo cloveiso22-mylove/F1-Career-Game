@@ -2,6 +2,7 @@
 
 const SAVE_KEY = "finish-line-2026-save-v1";
 const POINTS = [25,18,15,12,10,8,6,4,2,1];
+const SPRINT_POINTS = [8,7,6,5,4,3,2,1];
 
 const teams = {
   mclaren: {name:"McLaren", zh:"迈凯伦", color:"#ff8700", base:88, speed:90, tyre:88, reliability:82, strategy:79, desc:"高速弯效率出色，双车竞争会带来额外压力。"},
@@ -277,6 +278,9 @@ function renderStats(){
 function standings(){return drivers.map(d=>({...d,pts:state.points[d.id]||0,activeTeam:rosterTeam(d.id)})).sort((a,b)=>b.pts-a.pts||b.rating-a.rating);}
 function standingRow(d,i,full=false){return `<div class="standing-row ${d.id===state.driverId?'player':''}"><span>${i+1}</span><span>${d.short} · ${d.name}</span>${full?`<span>${teams[d.activeTeam].zh}</span>`:""}<b>${d.pts}</b></div>`;}
 function renderStandings(){const list=standings();$("standingsMini").innerHTML=list.slice(0,5).map((d,i)=>standingRow(d,i)).join("");$("standingsFull").innerHTML=list.map((d,i)=>standingRow(d,i,true)).join("");}
+function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));}
+function rankMap(list){return Object.fromEntries(list.map((d,i)=>[d.id,i+1]));}
+function rankDeltaText(beforeRank,afterRank){if(!beforeRank||!afterRank||beforeRank===afterRank)return "—";const diff=beforeRank-afterRank;return diff>0?`↑${diff}`:`↓${Math.abs(diff)}`;}
 function renderDevelopment(){
   const s=development[state.devIndex];const carryText=state.devIndex===0&&state.lastSeasonReview?`${state.lastSeasonReview}\n\n车队已经根据上赛季结果调整基础赛车，现在需要确定新一年的研发方向。\n\n`:"";$("phaseChip").textContent=`${state.seasonYear} 季前研发`;$("roundLabel").textContent=`决策 ${state.devIndex+1} / ${development.length}`;$("raceCountry").textContent=`PRE-SEASON ${state.seasonYear}`;$("raceCode").textContent="R&D";$("storyKicker").textContent=s.kicker;$("storyTitle").textContent=state.devIndex===0&&state.lastSeasonReview?`${state.seasonYear}：在上一季基础上重新出发`:s.title;$("storyText").textContent=`${carryText}${s.text}`;$("circuitVisual").classList.remove("race-live");renderChoices(s.choices,i=>developmentChoice(i));
 }
@@ -396,7 +400,7 @@ function playerPerformance(r,c){
   if(random()<incidentChance){const bad=random();incident=bad<.18?"机械故障迫使你退赛":bad<.48?"一次慢进站让你损失大量时间":"比赛中的小失误让你掉出理想位置";score-=bad<.18?60:12+random()*8;}
   score+=(random()-.5)*10;return {score,incident};
 }
-function aiPerformance(d,r){
+function aiPerformanceDetail(d,r){
   const teamId=rosterTeam(d.id),t=teams[teamId],choice=r.choices[aiChoiceIndex(d,r)];
   let s=d.rating*.52+t.base*.28+t.reliability*.08+t.strategy*.07+strategicRaceEffect(r,choice,t)*.65+(random()-.5)*10;
   if(r.type==="speed")s+=(t.speed-75)*.06;
@@ -404,8 +408,12 @@ function aiPerformance(d,r){
   if(r.type==="strategy")s+=(t.strategy-75)*.07;
   if(r.type==="reliability")s+=(t.reliability-75)*.07;
   const incidentChance=clamp(.035+((choice.risk||0)-t.reliability*.055+(88-d.consistency)*.035)/100,.015,.26);
-  if(random()<incidentChance){const severe=random();s-=severe<.16?55:9+random()*10;}
-  return s;
+  let incident=null;
+  if(random()<incidentChance){const severe=random();incident=severe<.16?"机械故障退赛":choice.mode==="attack"?"激进策略失误":"比赛中损失时间";s-=severe<.16?55:9+random()*10;}
+  return {score:s,choice,incident};
+}
+function aiPerformance(d,r){
+  return aiPerformanceDetail(d,r).score;
 }
 function automaticChoiceIndex(r){
   const isFinal=state.raceIndex===races.length-1;
@@ -433,19 +441,33 @@ function autoRace(){
   raceChoice(automaticChoiceIndex(r),true);
 }
 function raceChoice(index,auto=false){
-  const r=races[state.raceIndex],c=r.choices[index],p=playerPerformance(r,c);const results=drivers.map(d=>d.id===state.driverId?{id:d.id,score:p.score}:{id:d.id,score:aiPerformance(d,r)}).sort((a,b)=>b.score-a.score);
+  const r=races[state.raceIndex],c=r.choices[index],p=playerPerformance(r,c),beforeRanks=rankMap(standings());const results=drivers.map(d=>{if(d.id===state.driverId)return {id:d.id,score:p.score,choice:c,incident:p.incident,player:true,racePoints:0,sprintPoints:0};const ai=aiPerformanceDetail(d,r);return {id:d.id,score:ai.score,choice:ai.choice,incident:ai.incident,player:false,racePoints:0,sprintPoints:0};}).sort((a,b)=>b.score-a.score);
   const pos=results.findIndex(x=>x.id===state.driverId)+1;
-  results.slice(0,10).forEach((x,i)=>state.points[x.id]+=POINTS[i]);
+  results.forEach((x,i)=>x.pos=i+1);
+  results.slice(0,10).forEach((x,i)=>{x.racePoints=POINTS[i];state.points[x.id]+=POINTS[i];});
   let sprintGain=0;
-  if(r.sprint){const sprint=results.slice().sort((a,b)=>(b.score+(random()-.5)*8)-(a.score+(random()-.5)*8));sprint.slice(0,8).forEach((x,i)=>{const pts=[8,7,6,5,4,3,2,1][i];state.points[x.id]+=pts;if(x.id===state.driverId)sprintGain=pts;});}
+  let sprint=[];
+  if(r.sprint){sprint=results.slice().sort((a,b)=>(b.score+(random()-.5)*8)-(a.score+(random()-.5)*8));sprint.forEach((x,i)=>x.sprintPos=i+1);sprint.slice(0,8).forEach((x,i)=>{const pts=SPRINT_POINTS[i];x.sprintPoints=pts;state.points[x.id]+=pts;if(x.id===state.driverId)sprintGain=pts;});}
   if(pos===1)state.wins++;if(pos<=3)state.podiums++;if(pos>20||p.incident?.includes("退赛"))state.dnfs++;
   state.stats.risk=clamp(state.stats.risk+Math.max(-1,Math.round((c.risk||0)/3)),0,30);state.history.push({phase:"比赛",title:r.name,choice:c.label,pos,incident:p.incident,auto});
-  save();showRaceResult(r,c,pos,p.incident,sprintGain,auto);
+  const afterRanks=rankMap(standings());
+  const report={results:results.map(x=>({...x,beforeRank:beforeRanks[x.id],afterRank:afterRanks[x.id]})),sprint:sprint.map(x=>({id:x.id,pos:x.sprintPos,points:x.sprintPoints||0})),teammateId:teammate()?.id||null,rivalId:championshipSituation(false).rival?.id||null};
+  save();showRaceResult(r,c,pos,p.incident,sprintGain,auto);renderRaceReport(report);
 }
 function showRaceResult(r,c,pos,incident,sprintGain,auto=false){
   const afterRace=championshipSituation(false);
   $("resultEyebrow").textContent=`ROUND ${state.raceIndex+1} · ${r.code}${auto?" · SYSTEM CONTROL":""}`;$("resultPosition").textContent=pos<=22?`P${pos}`:"DNF";$("resultTitle").textContent=pos===1?"分站胜利":pos<=3?"登上领奖台":pos<=10?"带回积分":"艰难周末";$("resultText").textContent=`${auto?`系统根据当前积分、赛车属性和风险，选择了“${c.label}”。\n\n`:""}${c.story}${incident?` 然而，${incident}。`:""}\n\n${afterRace.line.replace("赛前积分形势：","本站结束后：")}`;
   const gain=pos<=10?POINTS[pos-1]:0;$("resultGain").innerHTML=`<span>正赛 +${gain} 分</span>${sprintGain?`<span>冲刺 +${sprintGain} 分</span>`:""}<span>赛季积分 ${state.points[state.driverId]}</span>`;$("resultModal").classList.add("open");pendingAction=()=>{state.raceIndex++;if(state.raceIndex>=races.length){completeSeason();state.phase="final";}save();renderGame();};
+}
+function resultMiniRow(entry){const d=driver(entry.id),total=(entry.racePoints||0)+(entry.sprintPoints||0);return `<div class="race-report-row ${entry.id===state.driverId?"player":""}"><span>P${entry.pos}</span><strong>${escapeHtml(d.short)}</strong><small>${escapeHtml(teams[rosterTeam(entry.id)].zh)}</small><b>+${total}</b></div>`;}
+function focusDriverCard(title,entry){if(!entry)return `<div class="race-report-focus"><h4>${escapeHtml(title)}</h4><p>暂无直接对比对象。</p></div>`;const d=driver(entry.id),pts=(entry.racePoints||0)+(entry.sprintPoints||0),change=rankDeltaText(entry.beforeRank,entry.afterRank),incident=entry.incident?` · ${entry.incident}`:"";return `<div class="race-report-focus"><h4>${escapeHtml(title)}</h4><p><strong>${escapeHtml(d.short)}</strong> P${entry.pos}，本站 +${pts} 分，积分榜 ${change}${escapeHtml(incident)}</p></div>`;}
+function renderRaceReport(report){
+  const target=$("raceReport");if(!target||!report)return;
+  const top10=report.results.slice(0,10).map(resultMiniRow).join("");
+  const teammateEntry=report.results.find(x=>x.id===report.teammateId),rivalEntry=report.results.find(x=>x.id===report.rivalId);
+  const incidents=report.results.filter(x=>x.incident).slice(0,4).map(x=>`${driver(x.id).short}：${x.incident}`);
+  const sprintText=report.sprint&&report.sprint.length?`<div class="race-report-sprint"><strong>冲刺赛前八</strong><span>${report.sprint.slice(0,8).map(x=>`${driver(x.id).short} P${x.pos} +${x.points}`).join(" · ")}</span></div>`:"";
+  target.innerHTML=`<div class="race-report-grid"><section><h3>本站前十</h3>${top10}</section><section>${focusDriverCard("队友表现",teammateEntry)}${focusDriverCard("争冠对手",rivalEntry)}<div class="race-report-focus"><h4>关键事件</h4><p>${escapeHtml(incidents.length?incidents.join("；"):"本场没有重大事故，名次主要由速度和策略决定。")}</p></div>${sprintText}</section></div>`;
 }
 
 function completeSeason(){
