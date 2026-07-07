@@ -434,6 +434,52 @@ function renderAchievementOverview(){
   const careerPodiums=(state.career?.totalPodiums||0)+(seasonCounted?0:state.podiums);
   $("achievementInfo").innerHTML=`<div class="achievement-grid"><div><strong>P${rank}</strong><span>本季排名</span></div><div><strong>${points}</strong><span>本季积分</span></div><div><strong>${state.wins}</strong><span>本季胜场</span></div><div><strong>${state.podiums}</strong><span>本季领奖台</span></div><div><strong>${state.career?.titles||0}</strong><span>生涯冠军</span></div><div><strong>${careerWins}</strong><span>生涯胜场</span></div><div><strong>${careerPodiums}</strong><span>生涯领奖台</span></div><div><strong>${best?`P${best}`:"-"}</strong><span>最佳排名</span></div></div>`;
 }
+function careerSummaryData(){
+  const list=standings(),rank=list.findIndex(d=>d.id===state.driverId)+1,points=state.points[state.driverId]||0,best=bestCareerRank();
+  const seasonCounted=state.seasonCompletedYear===state.seasonYear;
+  const careerWins=(state.career?.totalWins||0)+(seasonCounted?0:state.wins);
+  const careerPodiums=(state.career?.totalPodiums||0)+(seasonCounted?0:state.podiums);
+  return {rank,points,best,careerWins,careerPodiums};
+}
+function archiveStat(label,value){return `<div><strong>${escapeHtml(value)}</strong><span>${escapeHtml(label)}</span></div>`;}
+function renderCareerArchive(){
+  const d=driver(state.driverId),c=currentContract(),contractTeam=teams[c.teamId]||teams[state.teamId],mate=c.teammateId?driver(c.teammateId):teammate();
+  const summary=careerSummaryData(),records=[...(state.career?.records||[])].sort((a,b)=>b.year-a.year);
+  const currentTeammate=teammateComparisonFromStandings();
+  const currentSeasonHtml=`<section class="archive-section"><h3>当前赛季</h3><div class="archive-grid">${[
+    archiveStat("赛季",state.seasonYear),
+    archiveStat("当前排名",`P${summary.rank}`),
+    archiveStat("积分",summary.points),
+    archiveStat("胜场",state.wins),
+    archiveStat("领奖台",state.podiums),
+    archiveStat("退赛",state.dnfs),
+    archiveStat("队友对比",currentTeammate?currentTeammate.label:"暂无"),
+    archiveStat("队友分差",currentTeammate?`${currentTeammate.pointsGap>=0?"+":""}${currentTeammate.pointsGap}`:"-")
+  ].join("")}</div></section>`;
+  const contractHtml=`<section class="archive-section"><h3>当前合同</h3><div class="archive-contract"><div><small>TEAM</small><strong>${escapeHtml(contractTeam.zh)}</strong><span>${escapeHtml(c.role||"车队车手")}</span></div><p>${escapeHtml(c.target||"完成赛季目标。")}</p><div class="archive-grid">${[
+    archiveStat("合同年限",`${c.length||1} 年`),
+    archiveStat("压力",c.pressure??"-"),
+    archiveStat("信任",c.trust??state.stats.trust),
+    archiveStat("队友",mate?mate.short:"TBD")
+  ].join("")}</div>${c.terms?.length?`<div class="contract-terms">${c.terms.map(termLabel).join(" · ")}</div>`:"<div class=\"contract-terms muted\">暂无特殊谈判条款</div>"}</div></section>`;
+  const careerHtml=`<section class="archive-section"><h3>生涯总览</h3><div class="archive-grid">${[
+    archiveStat("模式",state.careerMode==="custom"?"自建车手":"现实车手"),
+    archiveStat("车手",`${d.short} · ${d.name}`),
+    archiveStat("完成赛季",state.career?.seasons||0),
+    archiveStat("世界冠军",state.career?.titles||0),
+    archiveStat("生涯胜场",summary.careerWins),
+    archiveStat("生涯领奖台",summary.careerPodiums),
+    archiveStat("最佳排名",summary.best?`P${summary.best}`:"-"),
+    archiveStat("当前车队",teams[state.teamId]?.zh||"-")
+  ].join("")}</div></section>`;
+  const recordRows=records.length?records.map(r=>`<div class="archive-record-row"><b>${r.year}</b><span>${escapeHtml(teams[r.teamId]?.zh||r.teamId||"-")}</span><span>P${r.rank}</span><span>${r.points} 分</span><span>${r.wins} 胜</span><span>${r.podiums} 台</span><small>${r.teammate?`${r.teammate.label} · ${r.teammate.pointsGap>=0?"+":""}${r.teammate.pointsGap} 分`:"无队友记录"}</small></div>`).join(""):`<p class="archive-empty">还没有完整赛季记录。</p>`;
+  const transferRows=(state.history||[]).filter(h=>h.phase==="新赛季").slice().reverse().map(h=>`<div class="archive-transfer-row"><b>${escapeHtml(h.title||"新赛季")}</b><span>${escapeHtml(h.choice||"")}</span></div>`).join("")||`<p class="archive-empty">还没有转会或换季记录。</p>`;
+  $("careerArchiveFull").innerHTML=`${careerHtml}${contractHtml}${currentSeasonHtml}<section class="archive-section"><h3>历史赛季</h3><div class="archive-records">${recordRows}</div></section><section class="archive-section"><h3>转会 / 换季记录</h3><div class="archive-transfers">${transferRows}</div></section>`;
+}
+function openCareerArchive(){
+  renderCareerArchive();
+  $("careerArchiveModal").classList.add("open");
+}
 function renderStats(){
   const labels={speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略",trust:"信任"};
   $("statBars").innerHTML=Object.entries(labels).map(([k,v])=>`<div class="stat-row"><span>${v}</span><div class="stat-track"><i style="width:${state.stats[k]}%"></i></div><b>${state.stats[k]}</b></div>`).join("");
@@ -1051,6 +1097,8 @@ $("autoRaceBtn").onclick=autoRace;
 $("resultContinue").onclick=()=>{$("resultModal").classList.remove("open");if(pendingAction){const fn=pendingAction;pendingAction=null;fn();}};
 $("expandStandings").onclick=()=>$("standingsModal").classList.add("open");$("reviewBtn").onclick=()=>{$("standingsModal").classList.add("open");renderStandings();};$("closeStandings").onclick=()=>$("standingsModal").classList.remove("open");
 $("standingsModal").onclick=e=>{if(e.target===$("standingsModal"))$("standingsModal").classList.remove("open");};
+$("careerArchiveBtn").onclick=openCareerArchive;$("finalCareerArchiveBtn").onclick=openCareerArchive;$("closeCareerArchive").onclick=()=>$("careerArchiveModal").classList.remove("open");
+$("careerArchiveModal").onclick=e=>{if(e.target===$("careerArchiveModal"))$("careerArchiveModal").classList.remove("open");};
 $("restartBtn").onclick=()=>{localStorage.removeItem(SAVE_KEY);beginSetup();};
 $("nextSeasonBtn").onclick=openMarket;
 $("marketBackBtn").onclick=()=>{state.phase="final";save();renderFinal();};

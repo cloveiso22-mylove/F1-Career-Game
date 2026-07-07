@@ -102,7 +102,7 @@
           <div id="contractInfo" class="contract-info"></div>
         </div>
         <div class="achievement-card">
-          <div class="card-title"><span>成绩档案</span><small>CAREER</small></div>
+          <div class="card-title"><span>成绩档案</span><button id="careerArchiveBtn">完整档案</button></div>
           <div id="achievementInfo" class="achievement-info"></div>
         </div>
         <div class="stats-card">
@@ -134,6 +134,7 @@
         <button class="primary-btn" id="nextSeasonBtn">进入下一赛季</button>
         <button class="primary-btn" id="restartBtn">再开一局</button>
         <button class="ghost-btn" id="reviewBtn">查看完整积分榜</button>
+        <button class="ghost-btn" id="finalCareerArchiveBtn">查看生涯档案</button>
       </div>
     </main>
   </section>
@@ -167,6 +168,13 @@
     <div class="modal-card standings-modal-card">
       <div class="modal-head"><div><p class="eyebrow">CHAMPIONSHIP</p><h2>车手积分榜</h2></div><button class="close-btn" id="closeStandings">×</button></div>
       <div id="standingsFull" class="standings-full"></div>
+    </div>
+  </div>
+
+  <div id="careerArchiveModal" class="modal" role="dialog" aria-modal="true">
+    <div class="modal-card career-archive-modal-card">
+      <div class="modal-head"><div><p class="eyebrow">CAREER ARCHIVE</p><h2>生涯档案</h2></div><button class="close-btn" id="closeCareerArchive">×</button></div>
+      <div id="careerArchiveFull" class="career-archive-full"></div>
     </div>
   </div>
 
