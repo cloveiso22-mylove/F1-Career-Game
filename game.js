@@ -675,15 +675,53 @@ function completeSeason(){
   const list=standings();
   const rank=list.findIndex(d=>d.id===state.driverId)+1;
   const me=list[rank-1];
-  const record={year:state.seasonYear,rank,points:me.pts,wins:state.wins,podiums:state.podiums,dnfs:state.dnfs,teamId:state.teamId};
+  const teammateReview=teammateComparisonFromStandings(list);
+  const record={year:state.seasonYear,rank,points:me.pts,wins:state.wins,podiums:state.podiums,dnfs:state.dnfs,teamId:state.teamId,teammate:teammateReview};
   state.career.seasons++;
   if(rank===1)state.career.titles++;
   state.career.totalWins+=state.wins;
   state.career.totalPodiums+=state.podiums;
   state.career.records.push(record);
   state.seasonCompletedYear=state.seasonYear;
-  state.lastSeasonReview=`${state.seasonYear} 赛季：你以 ${me.pts} 分排名 P${rank}，取得 ${state.wins} 场胜利和 ${state.podiums} 次领奖台。`;
+  const teammateLine=teammateSeasonLine(teammateReview);
+  state.lastSeasonReview=`${state.seasonYear} 赛季：你以 ${me.pts} 分排名 P${rank}，取得 ${state.wins} 场胜利和 ${state.podiums} 次领奖台。${teammateLine?` ${teammateLine}`:""}`;
   return record;
+}
+function teammateComparisonFromStandings(list=standings()){
+  const mate=teammate();
+  if(!mate)return null;
+  const playerIndex=list.findIndex(d=>d.id===state.driverId);
+  const teammateIndex=list.findIndex(d=>d.id===mate.id);
+  const me=list[playerIndex],tm=list[teammateIndex];
+  if(playerIndex<0||teammateIndex<0||!me||!tm)return null;
+  const pointsGap=(me.pts||0)-(tm.pts||0);
+  const rankGap=(teammateIndex+1)-(playerIndex+1);
+  const beatTeammate=pointsGap>0||(pointsGap===0&&playerIndex<teammateIndex);
+  let level,label,marketBonus;
+  if(pointsGap>=30||rankGap>=3){level="dominant";label="压制队友";marketBonus=12;}
+  else if(pointsGap>0){level="ahead";label="击败队友";marketBonus=8;}
+  else if(pointsGap===0||pointsGap>=-15){level="close";label="接近队友";marketBonus=2;}
+  else if(pointsGap>=-40){level="behind";label="落后队友";marketBonus=-6;}
+  else{level="poor";label="明显落后";marketBonus=-12;}
+  return {
+    teammateId:mate.id,
+    teammateName:mate.name,
+    teammateShort:mate.short,
+    teammateRank:teammateIndex+1,
+    teammatePoints:tm.pts||0,
+    pointsGap,
+    rankGap,
+    beatTeammate,
+    level,
+    label,
+    marketBonus
+  };
+}
+function teammateSeasonLine(review){
+  if(!review)return "";
+  const absGap=Math.abs(review.pointsGap);
+  const gapText=review.pointsGap>=0?`领先 ${absGap} 分`:`落后 ${absGap} 分`;
+  return `队友对比：${review.label}，对 ${review.teammateShort} ${gapText}，队友排名 P${review.teammateRank}。`;
 }
 // ============================================================
 // 07. Season completion, contracts, market and negotiation
@@ -766,17 +804,22 @@ function projectedTeammate(teamId){
 function buildOffer(teamId,record,index){
   const t=effectiveTeam(teamId),rank=record.rank,home=teamId===state.teamId;
   const proof=isProofOffer(teamId,rank);
-  const pressure=clamp(Math.round(t.base+(proof?9:rank<=3?8:rank<=8?3:-2)+(home?-4:2)),55,96);
+  const teammateBonus=record.teammate?.marketBonus||0;
+  const teammatePressure=teammateBonus>=8?-2:teammateBonus<=-6?3:0;
+  const pressure=clamp(Math.round(t.base+(proof?9:rank<=3?8:rank<=8?3:-2)+(home?-4:2)+teammatePressure),55,96);
   const room=clamp(Math.round(100-t.base+(rank>10?8:rank>3?4:0)),6,38);
   const baseDelta=clamp(Math.round((82-t.base)/8+(record.rank<=3?1:0)+(proof?-1:0)), -2, 5);
   const mate=projectedTeammate(teamId);
   const profile=teamNegotiationProfile(teamId,record);
-  return {teamId,role:home?"续约 · "+offerRole(teamId,rank):offerRole(teamId,rank),target:offerTarget(teamId,rank),pressure,trust:clamp(86-pressure+record.podiums*2+(home?10:0)+(proof?-6:0),42,90),developmentRoom:room,baseDelta,teammateId:mate?.id||null,home,index,terms:[],length:1,techRisk:0,profile,proof};
+  return {teamId,role:home?"续约 · "+offerRole(teamId,rank):offerRole(teamId,rank),target:offerTarget(teamId,rank),pressure,trust:clamp(86-pressure+record.podiums*2+(home?10:0)+(proof?-6:0)+Math.round(teammateBonus*.35),42,90),developmentRoom:room,baseDelta,teammateId:mate?.id||null,home,index,terms:[],length:1,techRisk:0,profile,proof};
 }
 function marketInterest(teamId,record){
   const t=effectiveTeam(teamId),rank=record.rank;
-  let interest=t.base*.45+record.points*.035+record.wins*3+record.podiums*1.4-record.dnfs*2;
+  const teammateBonus=record.teammate?.marketBonus||0;
+  let interest=t.base*.45+record.points*.035+record.wins*3+record.podiums*1.4-record.dnfs*2+teammateBonus;
   if(teamId===state.teamId)interest+=18;
+  if(teamId===state.teamId&&record.teammate?.beatTeammate)interest+=4;
+  if(t.base>=86&&teammateBonus<0)interest+=teammateBonus*.5;
   if(rank===1)interest+=22;
   else if(rank<=3)interest+=t.base>=82?16:9;
   else if(rank<=6)interest+=t.base>=72&&t.base<90?12:-8;
@@ -806,7 +849,8 @@ function generateMarketOffers(){
 function renderMarket(){
   const record=completeSeason(),offers=generateMarketOffers();
   $("marketSeasonLabel").textContent=`${state.seasonYear} DRIVER MARKET`;
-  $("marketIntro").textContent=`上赛季 P${record.rank} · ${record.points} 分 · ${record.wins} 胜 · ${record.podiums} 次领奖台。选择一份合同，决定 ${state.seasonYear+1} 赛季的车队和队友。`;
+  const teammateLine=teammateSeasonLine(record.teammate);
+  $("marketIntro").textContent=`上赛季 P${record.rank} · ${record.points} 分 · ${record.wins} 胜 · ${record.podiums} 次领奖台。${teammateLine?` ${teammateLine}`:""} 选择一份合同，决定 ${state.seasonYear+1} 赛季的车队和队友。`;
   $("negotiationPanel").classList.add("hidden");
   $("offerGrid").innerHTML=offers.map((o,i)=>marketOfferCard(o,i,record)).join("");
   document.querySelectorAll("[data-offer]").forEach(b=>b.onclick=()=>acceptMarketOffer(Number(b.dataset.offer)));
@@ -961,7 +1005,19 @@ function finalDescriptor(rank){
   return ["艰难赛季","速度没有稳定转化为结果。重新选择车队与研发路线，故事仍有另一种可能。"];
 }
 function renderFinal(){
-  completeSeason();const list=standings(),rank=list.findIndex(d=>d.id===state.driverId)+1,[title,summary]=finalDescriptor(rank);const me=list[rank-1],reference=rank===1?list[1]:list[0],gap=me.pts-reference.pts;const pointsSummary=rank===1?`最终以 ${me.pts} 分夺冠，领先 ${reference.name} ${gap} 分。`:`最终以 ${me.pts} 分排名 P${rank}，距离冠军 ${reference.name} 相差 ${Math.abs(gap)} 分。`;setTheme(state.teamId);$("finalSeasonLabel").textContent=`${state.seasonYear} SEASON COMPLETE · CAREER ${state.career.seasons}`;$("nextSeasonBtn").textContent=`查看 ${state.seasonYear+1} 车手市场`;$("finalRank").textContent=`P${rank}`;$("finalTitle").textContent=title;$("finalSummary").textContent=`${pointsSummary}${summary}`;$("finalStats").innerHTML=`<div><strong>${state.points[state.driverId]}</strong><span>本季积分</span></div><div><strong>${state.wins}</strong><span>本季胜场</span></div><div><strong>${state.career.titles}</strong><span>生涯冠军</span></div><div><strong>${state.career.seasons}</strong><span>完成赛季</span></div>`;save();showView("final");
+  const record=completeSeason();
+  const list=standings(),rank=list.findIndex(d=>d.id===state.driverId)+1,[title,summary]=finalDescriptor(rank);
+  const me=list[rank-1],reference=rank===1?list[1]:list[0],gap=me.pts-reference.pts;
+  const pointsSummary=rank===1?`最终以 ${me.pts} 分夺冠，领先 ${reference.name} ${gap} 分。`:`最终以 ${me.pts} 分排名 P${rank}，距离冠军 ${reference.name} 相差 ${Math.abs(gap)} 分。`;
+  const teammateLine=teammateSeasonLine(record.teammate);
+  setTheme(state.teamId);
+  $("finalSeasonLabel").textContent=`${state.seasonYear} SEASON COMPLETE · CAREER ${state.career.seasons}`;
+  $("nextSeasonBtn").textContent=`查看 ${state.seasonYear+1} 车手市场`;
+  $("finalRank").textContent=`P${rank}`;
+  $("finalTitle").textContent=title;
+  $("finalSummary").textContent=`${pointsSummary}${summary}${teammateLine?`\n\n${teammateLine}`:""}`;
+  $("finalStats").innerHTML=`<div><strong>${state.points[state.driverId]}</strong><span>本季积分</span></div><div><strong>${state.wins}</strong><span>本季胜场</span></div><div><strong>${state.career.titles}</strong><span>生涯冠军</span></div><div><strong>${state.career.seasons}</strong><span>完成赛季</span></div>`;
+  save();showView("final");
 }
 function resume(){state=load();if(!state)return beginSetup();setTheme(state.teamId||state.originTeam);if(state.phase==="team"){showView("setup");renderTeamGrid();}else if(state.phase==="final")renderFinal();else if(state.phase==="market")renderMarket();else{showView("game");renderGame();}}
 
