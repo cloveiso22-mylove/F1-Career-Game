@@ -247,6 +247,7 @@ function renderTeamGrid(){
 function chooseTeam(teamId){
   movePlayerToTeam(teamId);
   const t=teams[teamId];state.stats.speed=t.speed;state.stats.tyre=t.tyre;state.stats.reliability=t.reliability;state.stats.strategy=t.strategy;state.phase="development";
+  state.currentContract={teamId,role:"新赛季合同",target:"完成首个完整赛季，建立车队信任。",pressure:72,trust:75,developmentRoom:clamp(100-t.base,8,38),baseDelta:0,teammateId:teammate()?.id||null,home:teamId===state.originTeam,terms:[],length:1,year:state.seasonYear};
   drivers.forEach(d=>state.points[d.id]=0);save();setTheme(teamId);showView("game");renderGame();
 }
 
@@ -272,8 +273,25 @@ function applyEffects(e){Object.entries(e||{}).forEach(([k,v])=>state.stats[k]=c
 function progress(){return state.phase==="development"?(state.devIndex/4)*20:20+(state.raceIndex/races.length)*80;}
 
 function renderGame(){
-  const d=driver(state.driverId),t=teams[state.teamId];setTheme(state.teamId);document.querySelector(".brand-mini span").textContent=state.seasonYear;$("autoRaceBtn").classList.toggle("hidden",state.phase!=="season");$("progressFill").style.width=`${progress()}%`;$("driverName").textContent=d.name;$("teamName").textContent=`${t.zh} · ${state.seasonYear} 赛季`;$("driverNumber").textContent=d.num;$("winsStat").textContent=state.wins;$("podiumsStat").textContent=state.podiums;$("pointsStat").textContent=state.points[d.id]||0;renderStats();renderStandings();
+  const d=driver(state.driverId),t=teams[state.teamId];setTheme(state.teamId);document.querySelector(".brand-mini span").textContent=state.seasonYear;$("autoRaceBtn").classList.toggle("hidden",state.phase!=="season");$("progressFill").style.width=`${progress()}%`;$("driverName").textContent=d.name;$("teamName").textContent=`${t.zh} · ${state.seasonYear} 赛季`;$("driverNumber").textContent=d.num;$("winsStat").textContent=state.wins;$("podiumsStat").textContent=state.podiums;$("pointsStat").textContent=state.points[d.id]||0;renderStats();renderStandings();renderContractOverview();renderAchievementOverview();
   if(state.phase==="development")renderDevelopment();else if(state.phase==="season")renderRace();else if(state.phase==="final")renderFinal();
+}
+function currentContract(){
+  const t=teams[state.teamId],mate=teammate();
+  return state.currentContract||{teamId:state.teamId,role:"赛季基础合同",target:"完成本赛季目标，争取更好的市场报价。",pressure:state.stats.risk>=10?82:72,trust:state.stats.trust||75,developmentRoom:clamp(100-t.base,8,38),baseDelta:0,teammateId:mate?.id||null,terms:[],length:1,year:state.seasonYear};
+}
+function renderContractOverview(){
+  const c=currentContract(),t=teams[c.teamId]||teams[state.teamId],mate=c.teammateId?driver(c.teammateId):teammate();
+  $("contractYear").textContent=`${c.year||state.seasonYear}`;
+  $("contractInfo").innerHTML=`<div class="contract-main"><strong>${escapeHtml(t.zh)}</strong><span>${escapeHtml(c.role||"车队车手")}</span></div><div class="contract-lines"><p>${escapeHtml(c.target||"完成赛季目标。")}</p><div><b>${c.length||1} 年</b><span>合同年限</span></div><div><b>${c.pressure??"-"}</b><span>压力</span></div><div><b>${c.trust??state.stats.trust}</b><span>信任</span></div><div><b>${mate?escapeHtml(mate.short):"TBD"}</b><span>队友</span></div></div>${c.terms?.length?`<div class="contract-terms">${c.terms.map(termLabel).join(" · ")}</div>`:"<div class=\"contract-terms muted\">暂无特殊谈判条款</div>"}`;
+}
+function bestCareerRank(){
+  const ranks=(state.career?.records||[]).map(r=>r.rank).filter(Boolean);
+  return ranks.length?Math.min(...ranks):null;
+}
+function renderAchievementOverview(){
+  const list=standings(),rank=list.findIndex(d=>d.id===state.driverId)+1,points=state.points[state.driverId]||0,best=bestCareerRank();
+  $("achievementInfo").innerHTML=`<div class="achievement-grid"><div><strong>P${rank}</strong><span>本季排名</span></div><div><strong>${points}</strong><span>本季积分</span></div><div><strong>${state.wins}</strong><span>本季胜场</span></div><div><strong>${state.podiums}</strong><span>本季领奖台</span></div><div><strong>${state.career?.titles||0}</strong><span>生涯冠军</span></div><div><strong>${state.career?.totalWins||0}</strong><span>生涯胜场</span></div><div><strong>${state.career?.totalPodiums||0}</strong><span>生涯领奖台</span></div><div><strong>${best?`P${best}`:"-"}</strong><span>最佳排名</span></div></div>`;
 }
 function renderStats(){
   const labels={speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略",trust:"信任"};
