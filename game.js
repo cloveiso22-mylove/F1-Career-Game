@@ -845,11 +845,33 @@ function generateMarketOffers(){
   save();
   return offers;
 }
+function marketSummaryHtml(record){
+  const review=record.teammate;
+  const teammateClass=review?.marketBonus>=8?"positive":review?.marketBonus<0?"negative":"neutral";
+  const teammateMain=review?review.label:"暂无队友对比";
+  const teammateDetail=review?`${review.pointsGap>=0?"领先":"落后"} ${Math.abs(review.pointsGap)} 分 · 队友 ${escapeHtml(review.teammateShort)} P${review.teammateRank}`:"本赛季没有稳定队友数据";
+  return `<div class="market-summary">
+    <div class="market-summary-card">
+      <small>LAST SEASON</small>
+      <strong>P${record.rank} · ${record.points} 分</strong>
+      <span>${record.wins} 胜 · ${record.podiums} 次领奖台</span>
+    </div>
+    <div class="market-summary-card highlight ${teammateClass}">
+      <small>TEAMMATE CHECK</small>
+      <strong>${escapeHtml(teammateMain)}</strong>
+      <span>${teammateDetail}</span>
+    </div>
+    <div class="market-summary-card">
+      <small>NEXT MOVE</small>
+      <strong>${state.seasonYear+1} 赛季合同</strong>
+      <span>选择一份合同，决定新赛季车队和队友</span>
+    </div>
+  </div>`;
+}
 function renderMarket(){
   const record=completeSeason(),offers=generateMarketOffers();
   $("marketSeasonLabel").textContent=`${state.seasonYear} DRIVER MARKET`;
-  const teammateLine=teammateSeasonLine(record.teammate);
-  $("marketIntro").textContent=`上赛季 P${record.rank} · ${record.points} 分 · ${record.wins} 胜 · ${record.podiums} 次领奖台。${teammateLine?` ${teammateLine}`:""} 选择一份合同，决定 ${state.seasonYear+1} 赛季的车队和队友。`;
+  $("marketIntro").innerHTML=marketSummaryHtml(record);
   $("negotiationPanel").classList.add("hidden");
   $("offerGrid").innerHTML=offers.map((o,i)=>marketOfferCard(o,i,record)).join("");
   document.querySelectorAll("[data-offer]").forEach(b=>b.onclick=()=>acceptMarketOffer(Number(b.dataset.offer)));
