@@ -136,25 +136,48 @@ function setbackPenalty({driver:d,team:t,choice,eventType}){
   const variance=random()*2.6;
   return clamp(base+riskCost+variance-recovery,3.2,12.5);
 }
-function resolveRaceIncident({driver:d,team:t,choice,race:r,isPlayer=false}){
-  const accumulatedRisk=isPlayer?Math.min(state.stats.risk||0,12)*.18:0;
+function raceIncidentChances({driver:d,team:t,choice,race:r,accumulatedRisk=0}){
   const risk=(choice.risk||0)+accumulatedRisk;
   const reliability=t.reliability||75,consistency=d.consistency||80,experience=d.experience||75,tyre=t.tyre||75;
   const isReliabilityRace=r.type==="reliability",isTyreRace=r.type==="tyre";
   const load=choice.mode==="attack"?1.18:choice.mode==="reliability"?.68:1;
+  return {
+    mechanical:clamp((.005+Math.max(0,86-reliability)*.00115-Math.max(0,reliability-86)*.00045+risk*.0009+(isReliabilityRace?.004:0))*load,.001,.07),
+    driver:clamp(.004+Math.max(0,82-consistency)*.00135-Math.max(0,consistency-82)*.00025+Math.max(0,78-experience)*.0008-Math.max(0,experience-84)*.00008+risk*.0012+(choice.mode==="attack"?.006:0),.0008,.075),
+    tyre:clamp(.003+Math.max(0,82-tyre)*.00075-Math.max(0,tyre-84)*.00012+risk*.00065+(isTyreRace?.004:0)+(choice.mode==="tyre"?-.002:0),.001,.035)
+  };
+}
+function resolveRaceIncident({driver:d,team:t,choice,race:r,isPlayer=false,auto=false}){
+  // Persistent risk is a consequence of the player's own aggressive calls.
+  // System control receives the same per-race risk treatment as an AI driver.
+  const accumulatedRisk=isPlayer&&!auto?Math.min(state.stats.risk||0,12)*.18:0;
+  const risk=(choice.risk||0)+accumulatedRisk;
+  const reliability=t.reliability||75,consistency=d.consistency||80,experience=d.experience||75,tyre=t.tyre||75;
   const eliteReliability=reliability>=88;
   const solidDriver=consistency>=80&&experience>=78;
-  const mechanicalChance=clamp((.006+Math.max(0,86-reliability)*.00115+risk*.0009+(isReliabilityRace?.004:0))*load,eliteReliability?.0025:.004,eliteReliability?.028:.07);
-  const driverChance=clamp(.005+Math.max(0,82-consistency)*.00135+Math.max(0,78-experience)*.0008+risk*.0012+(choice.mode==="attack"?.006:0),solidDriver?.0028:.004,solidDriver?.032:.075);
-  const tyreChance=clamp(.0035+Math.max(0,82-tyre)*.00075+risk*.00065+(isTyreRace?.004:0)+(choice.mode==="tyre"?-.002:0),.0018,.035);
+  // Each terminal event has one clear owner: car reliability, driver
+  // consistency/experience, or tyre performance. High ratings continue to
+  // reduce risk instead of hitting a relatively high probability floor.
+  const chances=raceIncidentChances({driver:d,team:t,choice,race:r,accumulatedRisk});
+  const mechanicalChance=chances.mechanical,driverChance=chances.driver,tyreChance=chances.tyre;
   const dnfEvents=[
     {type:"mechanical",chance:mechanicalChance,weight:mechanicalChance},
     {type:"driver",chance:driverChance,weight:driverChance},
     {type:"tyre",chance:tyreChance,weight:tyreChance}
   ];
-  const dnfCap=eliteReliability&&solidDriver?.052:.12;
-  if(random()<clamp(dnfEvents.reduce((sum,x)=>sum+x.chance,0),.006,dnfCap)){
+  const protectedAutoRun=isPlayer&&auto&&consistency>=90&&reliability>=88;
+  const priorDnfs=isPlayer?(state.dnfs||0):0;
+  const repeatProtection=protectedAutoRun&&priorDnfs===1?.18:1;
+  const dnfCap=eliteReliability&&solidDriver?.04:.12;
+  const terminalChance=clamp(dnfEvents.reduce((sum,x)=>sum+x.chance,0),.002,dnfCap)*repeatProtection;
+  if(random()<terminalChance){
     const event=weightedIncident(dnfEvents);
+    // A top, conservatively system-controlled package may still suffer a bad
+    // race, but a third terminal event is converted into a severe setback.
+    if(protectedAutoRun&&priorDnfs>=2){
+      const protectedReasons={mechanical:"赛车出现故障，但车队及时切换保护模式坚持完赛",driver:"发生接触后仍带伤坚持完赛",tyre:"轮胎受损后紧急进站并坚持完赛"};
+      return {type:"setback",subtype:event.type,retired:false,reason:protectedReasons[event.type],scorePenalty:16+random()*8,severity:"major"};
+    }
     const mechanical=["动力单元故障退赛","变速箱故障退赛","液压系统故障退赛","电气故障退赛","冷却问题退赛","悬挂故障退赛"];
     const driverErrors=["碰撞受损退赛","打滑撞墙退赛","冲出赛道陷车退赛","攻防中接触退赛"];
     const tyres=["爆胎退赛","轮胎损伤退赛"];
@@ -175,14 +198,14 @@ function resolveRaceIncident({driver:d,team:t,choice,race:r,isPlayer=false}){
   const severity=scorePenalty<5.8?"minor":"medium";
   return {type:"setback",subtype:event.type,retired:false,reason:reasons[event.type],scorePenalty,severity};
 }
-function playerPerformance(r,c){
+function playerPerformance(r,c,auto=false){
   const d=driver(state.driverId),t=effectiveTeam(state.teamId);let score=d.rating*.42+t.base*.18+state.stats.speed*.14+state.stats.tyre*.08+state.stats.strategy*.08+state.stats.reliability*.05+strategicRaceEffect(r,c,state.stats);
   if(r.type==="speed")score+=(state.stats.speed-75)*.12;
   if(r.type==="tyre")score+=(state.stats.tyre-75)*.14;
   if(r.type==="strategy")score+=(state.stats.strategy-75)*.14;
   if(r.type==="reliability")score+=(state.stats.reliability-75)*.14;
   score-=customAdaptationPenalty(d,t);
-  const incident=resolveRaceIncident({driver:d,team:teamRaceStats(state.teamId),choice:c,race:r,isPlayer:true});
+  const incident=resolveRaceIncident({driver:d,team:teamRaceStats(state.teamId),choice:c,race:r,isPlayer:true,auto});
   if(incident)score-=incident.scorePenalty;
   score+=(random()-.5)*10;return {score,incident};
 }
@@ -256,7 +279,7 @@ function autoRace(){
   raceChoice(automaticChoiceIndex(r,scenario),true);
 }
 function raceChoice(index,auto=false){
-  const r=races[state.raceIndex],scenario=raceScenario(r,state.raceIndex),c=scenario.choices[index],p=playerPerformance(r,c),beforeRanks=rankMap(standings());const results=racingDrivers().map(d=>{if(d.id===state.driverId)return {id:d.id,score:p.score,choice:c,incident:p.incident,player:true,racePoints:0,sprintPoints:0};const ai=aiPerformanceDetail(d,r,scenario);return {id:d.id,score:ai.score,choice:ai.choice,incident:ai.incident,player:false,racePoints:0,sprintPoints:0};}).sort((a,b)=>b.score-a.score);
+  const r=races[state.raceIndex],scenario=raceScenario(r,state.raceIndex),c=scenario.choices[index],p=playerPerformance(r,c,auto),beforeRanks=rankMap(standings());const results=racingDrivers().map(d=>{if(d.id===state.driverId)return {id:d.id,score:p.score,choice:c,incident:p.incident,player:true,racePoints:0,sprintPoints:0};const ai=aiPerformanceDetail(d,r,scenario);return {id:d.id,score:ai.score,choice:ai.choice,incident:ai.incident,player:false,racePoints:0,sprintPoints:0};}).sort((a,b)=>b.score-a.score);
   results.sort((a,b)=>(a.incident?.retired?1:0)-(b.incident?.retired?1:0)||b.score-a.score);
   const pos=results.findIndex(x=>x.id===state.driverId)+1;
   results.forEach((x,i)=>x.pos=i+1);
@@ -265,16 +288,37 @@ function raceChoice(index,auto=false){
   let sprint=[];
   if(r.sprint){sprint=results.slice().sort((a,b)=>(b.score+(random()-.5)*8)-(a.score+(random()-.5)*8));sprint.forEach((x,i)=>x.sprintPos=i+1);sprint.slice(0,8).forEach((x,i)=>{const pts=SPRINT_POINTS[i];x.sprintPoints=pts;state.points[x.id]+=pts;if(x.id===state.driverId)sprintGain=pts;});}
   if(!p.incident?.retired&&pos===1)state.wins++;if(!p.incident?.retired&&pos<=3)state.podiums++;if(p.incident?.retired)state.dnfs++;
-  state.stats.risk=clamp(state.stats.risk+Math.max(-1,Math.round((c.risk||0)/3)),0,30);state.history.push({phase:"比赛",title:r.name,choice:c.label,pos,incident:p.incident,auto});
+  const trustResult=settleRaceTrust({pos,incident:p.incident,choice:c,auto});
+  state.stats.risk=auto?clamp(state.stats.risk-1,0,30):clamp(state.stats.risk+Math.max(-1,Math.round((c.risk||0)/3)),0,30);state.history.push({phase:"比赛",title:r.name,choice:c.label,pos,incident:p.incident,auto});
   const afterRanks=rankMap(standings());
   const report={results:results.map(x=>({...x,beforeRank:beforeRanks[x.id],afterRank:afterRanks[x.id]})),sprint:sprint.map(x=>({id:x.id,pos:x.sprintPos,points:x.sprintPoints||0})),teammateId:teammate()?.id||null,rivalId:championshipSituation(false).rival?.id||null};
-  save();showRaceResult(r,c,pos,p.incident,sprintGain,auto);renderRaceReport(report);
+  save();showRaceResult(r,c,pos,p.incident,sprintGain,auto,trustResult);renderRaceReport(report);
 }
-function showRaceResult(r,c,pos,incident,sprintGain,auto=false){
+function settleRaceTrust({pos,incident,choice,auto}){
+  const reasons=[];
+  let positive=0,negative=0;
+  const pointsFinish=!incident?.retired&&pos<=10;
+  if(pointsFinish){
+    state.pointsStreak=(state.pointsStreak||0)+1;
+    if(pos===1){positive+=2;reasons.push("分站胜利 +2");}
+    else if(pos<=3){positive++;reasons.push("领奖台 +1");}
+    if(state.pointsStreak>=3){positive++;state.pointsStreak=0;reasons.push("连续三站积分 +1");}
+  }else state.pointsStreak=0;
+  if(!auto&&incident?.retired&&(choice.risk||0)>1){negative=1;reasons.push("手动高风险策略退赛 -1");}
+  const room=Math.max(0,10-(state.seasonTrustGain||0));
+  const awarded=Math.min(positive,room);
+  if(positive>awarded)reasons.push("比赛信任已达赛季上限");
+  state.seasonTrustGain=(state.seasonTrustGain||0)+awarded;
+  const delta=awarded-negative;
+  state.stats.trust=clamp(state.stats.trust+delta,45,PLAYER_TRUST_CAP);
+  return {delta,reasons,awarded};
+}
+function showRaceResult(r,c,pos,incident,sprintGain,auto=false,trustResult={delta:0,reasons:[]}){
   const afterRace=championshipSituation(false);
   const retired=!!incident?.retired,gain=retired?0:(pos<=10?POINTS[pos-1]:0);
   $("resultEyebrow").textContent=`ROUND ${state.raceIndex+1} · ${r.code}${auto?" · SYSTEM CONTROL":""}`;$("resultPosition").textContent=retired?"DNF":`P${pos}`;$("resultTitle").textContent=retired?"遗憾退赛":pos===1?"分站胜利":pos<=3?"登上领奖台":pos<=10?"带回积分":"艰难周末";$("resultText").textContent=`${auto?`系统根据当前积分、赛车属性和风险，选择了“${c.label}”。\n\n`:""}${c.story}${incident?` 然而，${incident.reason}。`:""}\n\n${afterRace.line.replace("赛前积分形势：","本站结束后：")}`;
-  $("resultGain").innerHTML=`<span>正赛 +${gain} 分</span>${sprintGain?`<span>冲刺 +${sprintGain} 分</span>`:""}<span>赛季积分 ${state.points[state.driverId]}</span>`;$("resultModal").classList.add("open");pendingAction=()=>{state.raceIndex++;if(state.raceIndex>=races.length){completeSeason();state.phase="final";}save();renderGame();};
+  const trustText=trustResult.reasons.length?`<span title="${escapeHtml(trustResult.reasons.join("；"))}">信任 ${trustResult.delta>=0?"+":""}${trustResult.delta}</span>`:"";
+  $("resultGain").innerHTML=`<span>正赛 +${gain} 分</span>${sprintGain?`<span>冲刺 +${sprintGain} 分</span>`:""}<span>赛季积分 ${state.points[state.driverId]}</span>${trustText}`;$("resultModal").classList.add("open");pendingAction=()=>{state.raceIndex++;if(state.raceIndex>=races.length){completeSeason();state.phase="final";}save();renderGame();};
 }
 function resultMiniRow(entry){const d=driver(entry.id),total=(entry.racePoints||0)+(entry.sprintPoints||0),pos=entry.incident?.retired?"DNF":`P${entry.pos}`;return `<div class="race-report-row ${entry.id===state.driverId?"player":""}"><span>${pos}</span><strong>${escapeHtml(d.short)}</strong><small>${escapeHtml(teams[rosterTeam(entry.id)].zh)}</small><b>+${total}</b></div>`;}
 function focusDriverCard(title,entry){if(!entry)return `<div class="race-report-focus"><h4>${escapeHtml(title)}</h4><p>暂无直接对比对象。</p></div>`;const d=driver(entry.id),pts=(entry.racePoints||0)+(entry.sprintPoints||0),change=rankDeltaText(entry.beforeRank,entry.afterRank),incident=entry.incident?` · ${entry.incident.reason}`:"",pos=entry.incident?.retired?"DNF":`P${entry.pos}`;return `<div class="race-report-focus"><h4>${escapeHtml(title)}</h4><p><strong>${escapeHtml(d.short)}</strong> ${pos}，本站 +${pts} 分，积分榜 ${change}${escapeHtml(incident)}</p></div>`;}
@@ -296,6 +340,7 @@ function completeSeason(){
   const me=list[rank-1];
   const teammateReview=teammateComparisonFromStandings(list);
   const record={year:state.seasonYear,rank,points:me.pts,wins:state.wins,podiums:state.podiums,dnfs:state.dnfs,teamId:state.teamId,teammate:teammateReview};
+  record.trustSettlement=settleSeasonTrust(record,state.currentContract);
   state.career.seasons++;
   if(rank===1)state.career.titles++;
   state.career.totalWins+=state.wins;
@@ -304,8 +349,34 @@ function completeSeason(){
   state.seasonCompletedYear=state.seasonYear;
   const growthLine=awardCustomGrowth(record);
   const teammateLine=teammateSeasonLine(teammateReview);
-  state.lastSeasonReview=`${state.seasonYear} 赛季：你以 ${me.pts} 分排名 P${rank}，取得 ${state.wins} 场胜利和 ${state.podiums} 次领奖台。${teammateLine?` ${teammateLine}`:""}${growthLine?` ${growthLine}`:""}`;
+  state.lastSeasonReview=`${state.seasonYear} 赛季：你以 ${me.pts} 分排名 P${rank}，取得 ${state.wins} 场胜利和 ${state.podiums} 次领奖台。${teammateLine?` ${teammateLine}`:""} 信任结算：${record.trustSettlement.summary}。${growthLine?` ${growthLine}`:""}`;
   return record;
+}
+function contractTargetCodeFor(teamId,proof=false){
+  const base=effectiveTeam(teamId).base;
+  if(proof)return "proof";
+  if(base>=86)return "titleCore";
+  if(base>=78)return "podium";
+  if(base>=70)return "midfield";
+  return "rebuild";
+}
+function contractTargetText(code){
+  return {titleCore:"年度前三并取得至少 3 场胜利。",proof:"年度前十，并将与队友的分差控制在 15 分以内。",podium:"至少取得 1 场胜利。",midfield:"年度排名进入前十。",rebuild:"取得至少 1 个积分。"}[code]||"完成本赛季目标。";
+}
+function contractTargetMet(record,contract){
+  const code=contract?.targetCode||contractTargetCodeFor(record.teamId,!!contract?.proof);
+  if(code==="titleCore")return record.rank<=3&&record.wins>=3;
+  if(code==="proof")return record.rank<=10&&(record.teammate?.pointsGap??-Infinity)>=-15;
+  if(code==="podium")return record.wins>=1;
+  if(code==="midfield")return record.rank<=10;
+  return record.points>0;
+}
+function settleSeasonTrust(record,contract){
+  const teammateDelta=record.teammate?.beatTeammate?3:record.teammate?.level==="poor"?-2:0;
+  const targetMet=contractTargetMet(record,contract),targetDelta=targetMet?4:-2;
+  const delta=teammateDelta+targetDelta;
+  state.stats.trust=clamp(state.stats.trust+delta,45,PLAYER_TRUST_CAP);
+  return {delta,teammateDelta,targetDelta,targetMet,summary:`${record.teammate?.beatTeammate?"击败队友 +3":record.teammate?.level==="poor"?"明显落后队友 -2":"队友对比不变"}，${targetMet?"完成合同目标 +4":"未完成合同目标 -2"}`};
 }
 function awardCustomGrowth(record){
   if(state.careerMode!=="custom"||!state.customDriver)return "";
@@ -404,11 +475,23 @@ function termDifficulty(termId,offer,record){
   if(termId==="aggressiveTech")return 12-profile.riskAppetite*.18+(t.reliability<74?-4:3);
   return 12;
 }
+function trustLevel(value){return value>=90?"核心":value>=80?"高":value>=60?"正常":"低";}
+function negotiationTrustValue(offer){return offer.home?(state.stats.trust||70):(offer.trust||70);}
+function trustNegotiationModifier(offer,selected=[]){
+  const trust=negotiationTrustValue(offer);
+  let modifier=clamp(Math.round((trust-70)/4),-6,6);
+  if(selected.some(id=>id==="numberOne"||id==="priorityResources"))modifier+=trust>=90?2:trust>=80?1:trust<60?-2:0;
+  return clamp(modifier,-6,6);
+}
+function negotiationChanceBreakdown(offer,selected,record,info){
+  let base=48+(record.rank===1?22:record.rank<=3?15:record.rank<=6?9:record.rank<=10?3:-6)+record.wins*2+record.podiums-record.dnfs*5+(offer.home?10:0);
+  selected.forEach(termId=>base-=termDifficulty(termId,offer,record));
+  base-=info.attempts*18;
+  const trust=trustNegotiationModifier(offer,selected);
+  return {base:clamp(Math.round(base),8,88),trust,final:clamp(Math.round(base+trust),8,88),value:negotiationTrustValue(offer)};
+}
 function negotiationChance(offer,selected,record,info){
-  let chance=48+(record.rank===1?22:record.rank<=3?15:record.rank<=6?9:record.rank<=10?3:-6)+record.wins*2+record.podiums-record.dnfs*5+(offer.home?10:0);
-  selected.forEach(termId=>chance-=termDifficulty(termId,offer,record));
-  chance-=info.attempts*18;
-  return clamp(Math.round(chance),8,88);
+  return negotiationChanceBreakdown(offer,selected,record,info).final;
 }
 function chanceLabel(chance){return chance>=64?"高":chance>=38?"中":"低";}
 function applyOfferTerms(offer,terms){
@@ -453,7 +536,8 @@ function buildOffer(teamId,record,index){
   const baseDelta=clamp(Math.round((82-t.base)/8+(record.rank<=3?1:0)+(proof?-1:0)), -2, 5);
   const mate=projectedTeammate(teamId);
   const profile=teamNegotiationProfile(teamId,record);
-  return {teamId,role:home?"续约 · "+offerRole(teamId,rank):offerRole(teamId,rank),target:offerTarget(teamId,rank),pressure,trust:clamp(86-pressure+record.podiums*2+(home?10:0)+(proof?-6:0)+Math.round(teammateBonus*.35),42,90),developmentRoom:room,baseDelta,teammateId:mate?.id||null,home,index,terms:[],length:1,techRisk:0,profile,proof};
+  const targetCode=contractTargetCodeFor(teamId,proof);
+  return {teamId,role:home?"续约 · "+offerRole(teamId,rank):offerRole(teamId,rank),target:contractTargetText(targetCode),targetCode,pressure,trust:clamp(86-pressure+record.podiums*2+(home?10:0)+(proof?-6:0)+Math.round(teammateBonus*.35),42,90),developmentRoom:room,baseDelta,teammateId:mate?.id||null,home,index,terms:[],length:1,techRisk:0,profile,proof};
 }
 function marketInterest(teamId,record){
   const t=effectiveTeam(teamId),rank=record.rank;
@@ -549,13 +633,14 @@ function termLabel(id){return negotiationTerms.find(t=>t.id===id)?.label||id;}
 function openNegotiation(index){
   const record=completeSeason(),offer=generateMarketOffers()[index];if(!offer)return;
   const info=negotiationInfo(offer.teamId);if(info.withdrawn)return;
-  const chance=negotiationChance(offer,["priorityResources"],record,info),left=Math.max(0,(offer.profile?.patience||2)-info.attempts);
+  const breakdown=negotiationChanceBreakdown(offer,["priorityResources"],record,info),chance=breakdown.final,left=Math.max(0,(offer.profile?.patience||2)-info.attempts);
   if(left<=0)return;
   const activeOffers=generateMarketOffers().filter(o=>!negotiationInfo(o.teamId).withdrawn).length;
   const safetyText=activeOffers<=1?"这是最后一份有效报价，原合同不会撤回，但额外条件可能被拒绝。":"强队更难让出地位和目标，中下游车队更愿意给资源与长期合同。";
   $("negotiationPanel").classList.remove("hidden");
-  $("negotiationPanel").innerHTML=`<div class="negotiation-head"><div><p class="eyebrow">CONTRACT TALK</p><h2>${teams[offer.teamId].zh} 合同谈判</h2><p>最多选择 2 个条件。本队剩余谈判耐心：${left}。单项资源要求成功率参考：${chanceLabel(chance)}。</p></div><button class="close-btn" id="closeNegotiation">×</button></div><div class="negotiation-options">${negotiationTerms.map(term=>{const already=offer.terms?.includes(term.id);return `<label class="term-option ${already?"done":""}"><input type="checkbox" value="${term.id}" ${already?"checked disabled":""}><span><strong>${term.label}</strong><small>${term.desc}</small></span></label>`;}).join("")}</div><div class="negotiation-actions"><button class="primary-btn" id="submitNegotiation" data-submit-negotiation="${index}">提交谈判</button><button class="ghost-btn" id="cancelNegotiation">取消</button></div><p class="negotiation-note" id="negotiationNote">提示：${safetyText}</p>`;
+  $("negotiationPanel").innerHTML=`<div class="negotiation-head"><div><p class="eyebrow">CONTRACT TALK</p><h2>${teams[offer.teamId].zh} 合同谈判</h2><p>最多选择 2 个条件。本队剩余谈判耐心：${left}。<span id="negotiationChancePreview">资源要求参考：基础 ${breakdown.base}% · 信任 ${breakdown.trust>=0?"+":""}${breakdown.trust}% · 最终 ${chance}%（${trustLevel(breakdown.value)}信任）。</span></p></div><button class="close-btn" id="closeNegotiation">×</button></div><div class="negotiation-options">${negotiationTerms.map(term=>{const already=offer.terms?.includes(term.id);return `<label class="term-option ${already?"done":""}"><input type="checkbox" value="${term.id}" ${already?"checked disabled":""}><span><strong>${term.label}</strong><small>${term.desc}</small></span></label>`;}).join("")}</div><div class="negotiation-actions"><button class="primary-btn" id="submitNegotiation" data-submit-negotiation="${index}">提交谈判</button><button class="ghost-btn" id="cancelNegotiation">取消</button></div><p class="negotiation-note" id="negotiationNote">提示：${safetyText}</p>`;
   $("closeNegotiation").onclick=closeNegotiation;$("cancelNegotiation").onclick=closeNegotiation;$("submitNegotiation").onclick=()=>submitNegotiation(index);
+  $("negotiationPanel").querySelectorAll("input[type='checkbox']:not(:disabled)").forEach(input=>input.onchange=()=>updateNegotiationChancePreview(offer,record,info));
   $("negotiationPanel").scrollIntoView({behavior:"smooth",block:"start"});
 }
 function closeNegotiation(){$("negotiationPanel").classList.add("hidden");$("negotiationPanel").innerHTML="";}
@@ -649,7 +734,15 @@ function startNextSeason(contract=null){
   state.negotiations=null;
   state.seasonCompletedYear=null;
   state.devIndex=0;state.raceIndex=0;state.wins=0;state.podiums=0;state.dnfs=0;state.phase="development";
+  state.seasonTrustGain=0;state.pointsStreak=0;
   allDrivers().forEach(d=>state.points[d.id]=0);
   state.history.push({phase:"新赛季",title:`进入 ${state.seasonYear} 赛季`,choice:impact});
   save();showView("game");renderGame();
+}
+function updateNegotiationChancePreview(offer,record,info){
+  const selected=[...$("negotiationPanel").querySelectorAll("input[type='checkbox']:checked:not(:disabled)")].map(x=>x.value);
+  const preview=$("negotiationChancePreview");if(!preview)return;
+  if(!selected.length){preview.textContent=`请选择条件查看成功率（${trustLevel(negotiationTrustValue(offer))}信任）。`;return;}
+  const result=negotiationChanceBreakdown(offer,selected,record,info);
+  preview.textContent=`基础 ${result.base}% · 信任 ${result.trust>=0?"+":""}${result.trust}% · 最终 ${result.final}%（${trustLevel(result.value)}信任）。`;
 }

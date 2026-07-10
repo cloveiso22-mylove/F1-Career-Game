@@ -39,7 +39,9 @@ function playerBaseStats(teamId){
   return {
     speed:clamp(t.speed+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP),
     tyre:clamp(t.tyre+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP),
-    reliability:clamp(t.reliability+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP),
+    // Reliability describes the shared car package. The player and their AI
+    // teammate must start from the same mechanical-failure baseline.
+    reliability:clamp(t.reliability,45,PLAYER_PERFORMANCE_CAP),
     strategy:clamp(t.strategy+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP)
   };
 }
@@ -95,6 +97,11 @@ function migrateState(saved){
     saved.teamForm=saved.teamForm||{};
     saved.version=8;
   }
+  if((saved.version||1)<9){
+    saved.seasonTrustGain=saved.seasonTrustGain||0;
+    saved.pointsStreak=saved.pointsStreak||0;
+    saved.version=9;
+  }
   saved.seasonYear=saved.seasonYear||2026;
   saved.career=saved.career||{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]};
   saved.career.records=saved.career.records||[];
@@ -107,6 +114,8 @@ function migrateState(saved){
   saved.teamForm=saved.teamForm||{};
   saved.careerMode=saved.careerMode||"real";
   saved.customDriver=saved.customDriver||null;
+  saved.seasonTrustGain=clamp(Math.round(saved.seasonTrustGain||0),0,10);
+  saved.pointsStreak=clamp(Math.round(saved.pointsStreak||0),0,2);
   if(saved.customDriver){
     saved.customDriver.growthPoints=saved.customDriver.growthPoints||0;
     saved.customDriver.growthLog=saved.customDriver.growthLog||[];
