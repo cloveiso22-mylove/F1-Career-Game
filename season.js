@@ -214,7 +214,7 @@ function playerRaceRole(situation){
   const seasons=state.career?.seasons||0;
   if(state.careerMode==="custom"&&seasons===0)return {name:"rookie",riskBias:1.35,attackBonus:-.9,reliabilityBonus:.9};
   if(state.careerMode==="custom"&&seasons===1)return {name:"developing",riskBias:1.16,attackBonus:-.35,reliabilityBonus:.45};
-  if(rank<=3&&Math.abs(situation.gap||0)<=45)return {name:"title",riskBias:.82,attackBonus:1.2,reliabilityBonus:-.5};
+  if(rank<=3&&Math.abs(situation.gap||0)<=45)return {name:"title",riskBias:1.28,attackBonus:-.35,reliabilityBonus:.85};
   if(rank<=6)return {name:"podium",riskBias:1.02,attackBonus:.45,reliabilityBonus:.1};
   if(rank<=12)return {name:"points",riskBias:1.22,attackBonus:-.35,reliabilityBonus:.65};
   return {name:"rebuild",riskBias:1.38,attackBonus:-.75,reliabilityBonus:1.1};
@@ -229,6 +229,8 @@ function automaticChoiceIndex(r,scenario=raceScenario(r,state.raceIndex)){
   const reliabilityFactor=(100-state.stats.reliability)/22;
   const rawUrgency=situation.rank===1?0:Math.min(2.2,Math.abs(situation.gap)/15);
   const urgency=role.name==="rookie"?Math.min(rawUrgency,.75):role.name==="developing"?Math.min(rawUrgency,1.15):rawUrgency;
+  const titleManagement=role.name==="title"||situation.rank===1;
+  const dnfCaution=Math.min(state.dnfs||0,3)*.55;
   let bestIndex=0,bestScore=-Infinity;
   scenario.choices.forEach((choice,index)=>{
     let score=choice.bonus*2-Math.max(0,choice.risk||0)*(reliabilityFactor+Math.max(0,1-urgency))*role.riskBias;
@@ -236,6 +238,10 @@ function automaticChoiceIndex(r,scenario=raceScenario(r,state.raceIndex)){
     if(choice.mode==="tyre")score+=(state.stats.tyre-70)*.12;
     if(choice.mode==="reliability")score+=(state.stats.reliability-70)*.1+role.reliabilityBonus;
     if(choice.mode==="attack")score+=urgency*2+role.attackBonus;
+    if(titleManagement&&choice.risk>1)score-=choice.risk*.75;
+    if(titleManagement&&choice.risk<=0)score+=1.4;
+    if(dnfCaution&&choice.risk>1)score-=dnfCaution*choice.risk;
+    if(dnfCaution&&choice.risk<=0)score+=dnfCaution;
     if(state.stats.trust<62&&choice.risk>2)score-=1.4;
     if(state.stats.risk>=10&&choice.risk>1)score-=1.6;
     if(situation.rank===1&&choice.risk<2)score+=2;
