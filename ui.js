@@ -31,12 +31,13 @@ function renderDriverProfile(){
 }
 function currentContract(){
   const t=effectiveTeam(state.teamId),mate=teammate();
-  return state.currentContract||{teamId:state.teamId,role:"赛季基础合同",target:"完成本赛季目标，争取更好的市场报价。",pressure:state.stats.risk>=10?82:72,trust:state.stats.trust||75,developmentRoom:clamp(100-t.base,8,38),baseDelta:0,teammateId:mate?.id||null,terms:[],length:1,year:state.seasonYear};
+  const targetCode=contractTargetCodeFor(state.teamId,false);
+  return state.currentContract||{teamId:state.teamId,role:"赛季基础合同",target:contractTargetText(targetCode),targetCode,pressure:state.stats.risk>=10?82:72,trust:state.stats.trust||75,developmentRoom:clamp(100-t.base,8,38),baseDelta:0,teammateId:mate?.id||null,terms:[],length:1,year:state.seasonYear};
 }
 function renderContractOverview(){
   const c=currentContract(),t=teams[c.teamId]||teams[state.teamId],mate=c.teammateId?driver(c.teammateId):teammate();
   $("contractYear").textContent=`${c.year||state.seasonYear}`;
-  $("contractInfo").innerHTML=`<div class="contract-main"><strong>${escapeHtml(t.zh)}</strong><span>${escapeHtml(c.role||"车队车手")}</span></div><div class="contract-lines"><p>${escapeHtml(c.target||"完成赛季目标。")}</p><div><b>${c.length||1} 年</b><span>合同年限</span></div><div><b>${c.pressure??"-"}</b><span>压力</span></div><div><b>${c.trust??state.stats.trust}</b><span>信任</span></div><div><b>${mate?escapeHtml(mate.short):"TBD"}</b><span>队友</span></div></div>${c.terms?.length?`<div class="contract-terms">${c.terms.map(termLabel).join(" · ")}</div>`:"<div class=\"contract-terms muted\">暂无特殊谈判条款</div>"}`;
+  $("contractInfo").innerHTML=`<div class="contract-main"><strong>${escapeHtml(t.zh)}</strong><span>${escapeHtml(c.role||"车队车手")}</span></div><div class="contract-lines"><p>${escapeHtml(c.target||"完成赛季目标。")}</p><div><b>${c.length||1} 年</b><span>合同年限</span></div><div><b>${c.pressure??"-"}</b><span>压力</span></div><div><b>${state.stats.trust}</b><span>当前信任</span></div><div><b>${mate?escapeHtml(mate.short):"TBD"}</b><span>队友</span></div></div>${c.terms?.length?`<div class="contract-terms">${c.terms.map(termLabel).join(" · ")}</div>`:"<div class=\"contract-terms muted\">暂无特殊谈判条款</div>"}`;
 }
 function bestCareerRank(){
   const ranks=(state.career?.records||[]).map(r=>r.rank).filter(Boolean);
@@ -69,6 +70,8 @@ function renderCareerArchive(){
   const d=driver(state.driverId),c=currentContract(),contractTeam=teams[c.teamId]||teams[state.teamId],mate=c.teammateId?driver(c.teammateId):teammate();
   const summary=careerSummaryData(),records=[...(state.career?.records||[])].sort((a,b)=>b.year-a.year);
   const currentTeammate=teammateComparisonFromStandings();
+  const targetRecord={teamId:state.teamId,rank:summary.rank,points:summary.points,wins:state.wins,podiums:state.podiums,dnfs:state.dnfs,teammate:currentTeammate};
+  const targetDone=contractTargetMet(targetRecord,c);
   const currentSeasonHtml=`<section class="archive-section"><h3>当前赛季</h3><div class="archive-grid">${[
     archiveStat("赛季",state.seasonYear),
     archiveStat("当前排名",`P${summary.rank}`),
@@ -77,12 +80,15 @@ function renderCareerArchive(){
     archiveStat("领奖台",state.podiums),
     archiveStat("退赛",state.dnfs),
     archiveStat("队友对比",currentTeammate?currentTeammate.label:"暂无"),
-    archiveStat("队友分差",currentTeammate?`${currentTeammate.pointsGap>=0?"+":""}${currentTeammate.pointsGap}`:"-")
+    archiveStat("队友分差",currentTeammate?`${currentTeammate.pointsGap>=0?"+":""}${currentTeammate.pointsGap}`:"-"),
+    archiveStat("比赛信任",`+${state.seasonTrustGain||0} / +10`),
+    archiveStat("连续积分",`${state.pointsStreak||0} / 3`),
+    archiveStat("合同目标",targetDone?"当前达成":"尚未达成")
   ].join("")}</div></section>`;
   const contractHtml=`<section class="archive-section"><h3>当前合同</h3><div class="archive-contract"><div><small>TEAM</small><strong>${escapeHtml(contractTeam.zh)}</strong><span>${escapeHtml(c.role||"车队车手")}</span></div><p>${escapeHtml(c.target||"完成赛季目标。")}</p><div class="archive-grid">${[
     archiveStat("合同年限",`${c.length||1} 年`),
     archiveStat("压力",c.pressure??"-"),
-    archiveStat("信任",c.trust??state.stats.trust),
+    archiveStat("当前信任",state.stats.trust),
     archiveStat("队友",mate?mate.short:"TBD")
   ].join("")}</div>${c.terms?.length?`<div class="contract-terms">${c.terms.map(termLabel).join(" · ")}</div>`:"<div class=\"contract-terms muted\">暂无特殊谈判条款</div>"}</div></section>`;
   const careerHtml=`<section class="archive-section"><h3>生涯总览</h3><div class="archive-grid">${[
@@ -117,8 +123,8 @@ function applyCustomGrowth(key){
   renderCareerArchive();
 }
 function renderStats(){
-  const labels={speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略",trust:"信任"};
-  $("statBars").innerHTML=Object.entries(labels).map(([k,v])=>`<div class="stat-row"><span>${v}</span><div class="stat-track"><i style="width:${state.stats[k]}%"></i></div><b>${state.stats[k]}</b></div>`).join("");
+  const labels={speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略",trust:"信任*"};
+  $("statBars").innerHTML=Object.entries(labels).map(([k,v])=>`<div class="stat-row" ${k==="trust"?'title="辅助合同谈判与车队话语权，不直接影响赛车性能或退赛"':""}><span>${v}</span><div class="stat-track"><i style="width:${state.stats[k]}%"></i></div><b>${state.stats[k]}</b></div>`).join("");
   $("formLabel").textContent=state.stats.risk>=12?"高风险":state.stats.risk>=6?"进取":"稳定";
 }
 function standings(){return racingDrivers().map(d=>({...d,pts:state.points[d.id]||0,activeTeam:rosterTeam(d.id)})).sort((a,b)=>b.pts-a.pts||b.rating-a.rating);}

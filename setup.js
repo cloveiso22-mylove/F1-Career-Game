@@ -11,7 +11,7 @@ function renderDriverGrid(){
 }
 function beginSetup(){state=null;customDraft=null;$("customCreator").classList.add("hidden");$("driverGrid").classList.remove("hidden");$("teamGrid").classList.add("hidden");$("setupTitle").textContent="选择你的车手";$("setupStep").textContent="01 / 02";$("setupIntro").textContent="每位车手拥有不同的速度、经验和稳定性。选择后仍可决定新赛季效力的车队。";renderDriverGrid();showView("setup");}
 function selectDriver(id){
-  const d=driver(id),t=teams[d.team];state={version:8,careerMode:"real",customDriver:null,teamForm:{},seed:(Date.now()>>>0),driverId:id,originTeam:d.team,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:t.speed,tyre:t.tyre,reliability:t.reliability,strategy:t.strategy,trust:75,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
+  const d=driver(id),t=teams[d.team];state={version:9,careerMode:"real",customDriver:null,teamForm:{},seed:(Date.now()>>>0),driverId:id,originTeam:d.team,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:t.speed,tyre:t.tyre,reliability:t.reliability,strategy:t.strategy,trust:75,risk:0},seasonTrustGain:0,pointsStreak:0,points:{},wins:0,podiums:0,dnfs:0,history:[]};
   renderTeamGrid();
 }
 function beginCustomSetup(){
@@ -29,7 +29,7 @@ function customGrowthCap(){
   const seasons=state?.career?.seasons||0;
   if(seasons<2)return 88;
   if(seasons<4)return 92;
-  return 96;
+  return 99;
 }
 function customGrowthLabel(key){return {rating:"速度",experience:"经验",consistency:"稳定"}[key]||key;}
 function customPointsUsed(){return Object.values(customDraft.adds).reduce((a,b)=>a+b,0);}
@@ -58,7 +58,7 @@ function createCustomDriver(){
   if(realDrivers().some(d=>d.num===num)){$("customError").textContent="这个车号已被现实车手使用，请换一个。";return;}
   const bg=customBackground();
   const customDriver={id:"player_custom",name,short,num,nationality:nation,background:bg.name,team:null,rating:customValue("rating"),experience:customValue("experience"),consistency:customValue("consistency"),growthPoints:0,growthLog:[]};
-  state={version:8,careerMode:"custom",customDriver,teamForm:{},seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},points:{},wins:0,podiums:0,dnfs:0,history:[]};
+  state={version:9,careerMode:"custom",customDriver,teamForm:{},seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},seasonTrustGain:0,pointsStreak:0,points:{},wins:0,podiums:0,dnfs:0,history:[]};
   state.customDriver.team=null;state.driverTeams[state.driverId]=null;$("customCreator").classList.add("hidden");renderTeamGrid();
 }
 function renderTeamGrid(){
@@ -69,7 +69,8 @@ function renderTeamGrid(){
 function chooseTeam(teamId){
   movePlayerToTeam(teamId);
   const t=effectiveTeam(teamId),baseStats=playerBaseStats(teamId);state.stats.speed=baseStats.speed;state.stats.tyre=baseStats.tyre;state.stats.reliability=baseStats.reliability;state.stats.strategy=baseStats.strategy;state.phase="development";
-  state.currentContract={teamId,role:"新赛季合同",target:"完成首个完整赛季，建立车队信任。",pressure:72,trust:75,developmentRoom:clamp(100-t.base,8,38),baseDelta:0,teammateId:teammate()?.id||null,home:teamId===state.originTeam,terms:[],length:1,year:state.seasonYear};
+  const targetCode=contractTargetCodeFor(teamId,false);
+  state.currentContract={teamId,role:"新赛季合同",target:contractTargetText(targetCode),targetCode,pressure:72,trust:75,developmentRoom:clamp(100-t.base,8,38),baseDelta:0,teammateId:teammate()?.id||null,home:teamId===state.originTeam,terms:[],length:1,year:state.seasonYear};
   allDrivers().forEach(d=>state.points[d.id]=0);save();setTheme(teamId);showView("game");renderGame();
 }
 
