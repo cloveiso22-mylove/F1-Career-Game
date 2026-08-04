@@ -1,0 +1,141 @@
+"use strict";
+
+// 02. Runtime state, utilities and persistence
+// Owns state shape, save migrations, seeded randomness and tiny DOM helpers.
+// ============================================================
+
+let state = null;
+let pendingAction = null;
+let customDraft = null;
+const $ = id => document.getElementById(id);
+
+function clamp(n,min,max){return Math.max(min,Math.min(max,n));}
+function random(){
+  state.seed = (state.seed * 1664525 + 1013904223) >>> 0;
+  return state.seed / 4294967296;
+}
+function allDrivers(){return state?.customDriver?[...drivers,state.customDriver]:drivers;}
+function realDrivers(){return drivers;}
+function driver(id){return allDrivers().find(d=>d.id===id)||drivers.find(d=>d.id===id);}
+function racingDrivers(){return allDrivers().filter(d=>rosterTeam(d.id));}
+function baseDriverTeams(){
+  const map=Object.fromEntries(drivers.map(d=>[d.id,d.team]));
+  if(state?.customDriver)map[state.customDriver.id]=state.teamId||state.customDriver.team||null;
+  return map;
+}
+function showView(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===id));window.scrollTo(0,0);}
+function setTheme(teamId){document.documentElement.style.setProperty("--team",teams[teamId]?.color||"#58d3ff");}
+const TEAM_PERFORMANCE_KEYS=["base","speed","tyre","reliability","strategy"];
+function effectiveTeam(teamId){
+  const base=teams[teamId];
+  if(!base)return null;
+  const form=state?.teamForm?.[teamId]||{};
+  const merged={...base,form};
+  TEAM_PERFORMANCE_KEYS.forEach(k=>merged[k]=clamp(Math.round((base[k]||0)+(form[k]||0)),k==="base"?55:45,k==="base"?96:99));
+  return merged;
+}
+function playerBaseStats(teamId){
+  const t=effectiveTeam(teamId);
+  return {
+    speed:clamp(t.speed+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP),
+    tyre:clamp(t.tyre+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP),
+    // Reliability describes the shared car package. The player and their AI
+    // teammate must start from the same mechanical-failure baseline.
+    reliability:clamp(t.reliability,45,PLAYER_PERFORMANCE_CAP),
+    strategy:clamp(t.strategy+PLAYER_PERFORMANCE_BASE_OFFSET,45,PLAYER_PERFORMANCE_CAP)
+  };
+}
+function normalizeStatsObject(stats){
+  if(!stats)return stats;
+  ["speed","tyre","reliability","strategy"].forEach(k=>stats[k]=clamp(Math.round(stats[k]||45),45,PLAYER_PERFORMANCE_CAP));
+  stats.trust=clamp(Math.round(stats.trust??72),45,PLAYER_TRUST_CAP);
+  stats.risk=clamp(Math.round(stats.risk||0),0,30);
+  return stats;
+}
+function teamFormSummary(teamId){
+  const form=state?.teamForm?.[teamId];
+  if(!form)return "";
+  const parts=TEAM_PERFORMANCE_KEYS.filter(k=>form[k]).map(k=>`${{base:"基础",speed:"速度",tyre:"轮胎",reliability:"可靠",strategy:"策略"}[k]} ${form[k]>0?"+":""}${form[k]}`);
+  return parts.length?`${form.note||"年度技术状态变化"}：${parts.join(" · ")}`:(form.note||"");
+}
+function save(){if(state)localStorage.setItem(SAVE_KEY,JSON.stringify(state));updateContinue();}
+function isClassicCareer(value=state){return value?.careerMode==="real";}
+function updateContinue(){
+  const raw=localStorage.getItem(SAVE_KEY),button=$("continueBtn");
+  button.classList.toggle("hidden",!raw);
+  if(!raw)return;
+  try{button.textContent=isClassicCareer(JSON.parse(raw))?"继续经典生涯（兼容模式）":"继续上次进度";}
+  catch{button.textContent="继续上次进度";}
+}
+function migrateState(saved){
+  if(!saved)return null;
+  if((saved.version||1)<3){
+    // Legacy saves used ten races. Preserve their chronological position;
+    // newly inserted rounds that already passed are skipped.
+    const legacyNextRace=[0,1,2,4,6,9,10,13,16,17,22];
+    if(saved.phase==="season")saved.raceIndex=legacyNextRace[clamp(saved.raceIndex||0,0,10)];
+    saved.version=3;
+  }
+  if((saved.version||1)<4){
+    const map=baseDriverTeams();
+    if(saved.driverId&&saved.teamId)map[saved.driverId]=saved.teamId;
+    if(saved.swapDriverId&&saved.originTeam)map[saved.swapDriverId]=saved.originTeam;
+    saved.driverTeams=map;
+    saved.marketOffers=null;
+    saved.currentContract=null;
+    saved.version=4;
+  }
+  if((saved.version||1)<5){
+    saved.negotiations=null;
+    saved.version=5;
+  }
+  if((saved.version||1)<6){
+    saved.careerMode=saved.careerMode||"real";
+    saved.customDriver=saved.customDriver||null;
+    saved.version=6;
+  }
+  if((saved.version||1)<7){
+    if(saved.careerMode==="custom"&&saved.customDriver&&(saved.career?.seasons||0)===0){
+      ["rating","experience","consistency"].forEach(k=>saved.customDriver[k]=clamp(saved.customDriver[k]||0,0,82));
+    }
+    saved.version=7;
+  }
+  if((saved.version||1)<8){
+    saved.teamForm=saved.teamForm||{};
+    saved.version=8;
+  }
+  if((saved.version||1)<9){
+    saved.seasonTrustGain=saved.seasonTrustGain||0;
+    saved.pointsStreak=saved.pointsStreak||0;
+    saved.version=9;
+  }
+  if((saved.version||1)<10){
+    saved.legacyMode=saved.careerMode==="real";
+    saved.version=10;
+  }
+  saved.seasonYear=saved.seasonYear||2026;
+  saved.career=saved.career||{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]};
+  saved.career.records=saved.career.records||[];
+  saved.lastSeasonReview=saved.lastSeasonReview||null;
+  saved.seasonCompletedYear=saved.seasonCompletedYear||null;
+  saved.driverTeams=saved.driverTeams||baseDriverTeams();
+  saved.marketOffers=saved.marketOffers||null;
+  saved.currentContract=saved.currentContract||null;
+  saved.negotiations=saved.negotiations||null;
+  saved.teamForm=saved.teamForm||{};
+  saved.careerMode=saved.careerMode||"real";
+  saved.legacyMode=saved.careerMode==="real";
+  saved.customDriver=saved.customDriver||null;
+  saved.seasonTrustGain=clamp(Math.round(saved.seasonTrustGain||0),0,10);
+  saved.pointsStreak=clamp(Math.round(saved.pointsStreak||0),0,2);
+  if(saved.customDriver){
+    saved.customDriver.growthPoints=saved.customDriver.growthPoints||0;
+    saved.customDriver.growthLog=saved.customDriver.growthLog||[];
+  }
+  if(saved.customDriver&&saved.driverTeams)saved.driverTeams[saved.customDriver.id]=saved.teamId||saved.customDriver.team||saved.driverTeams[saved.customDriver.id];
+  saved.stats=normalizeStatsObject(saved.stats);
+  saved.points=saved.points||{};
+  if(saved.driverId&&!Object.prototype.hasOwnProperty.call(saved.points,saved.driverId))saved.points[saved.driverId]=0;
+  return saved;
+}
+function load(){try{return migrateState(JSON.parse(localStorage.getItem(SAVE_KEY)));}catch{return null;}}
