@@ -66,6 +66,41 @@ function growthArchiveHtml(){
   const log=(d.growthLog||[]).slice(-3).reverse().map(x=>`<small>${x.year}：+${x.points} 点 · P${x.rank} · ${escapeHtml(x.teammate)}</small>`).join("")||"<small>赛季结束后根据排名、胜场、队友对比、退赛数和低能力追赶补偿获得成长点。</small>";
   return `<section class="archive-section"><h3>车手成长</h3><div class="growth-panel"><div class="growth-head"><strong>${points}</strong><span>可用成长点 · 当前上限 ${cap}</span></div>${rows}<div class="growth-log">${log}</div></div></section>`;
 }
+let careerArchiveTab="overview";
+let careerArchiveYear=null;
+function archiveDriverStandingsHtml(list=[]){return `<div class="history-table"><div class="history-table-head"><span>#</span><span>车手</span><span>车队</span><span>积分</span><span>胜</span><span>台</span><span>退赛</span></div>${list.map(d=>`<div class="history-table-row"><b>${d.rank}</b><span>${escapeHtml(d.short)} · ${escapeHtml(d.name)}</span><span>${escapeHtml(teams[d.teamId]?.zh||d.teamId||"-")}</span><strong>${d.points}</strong><span>${d.wins}</span><span>${d.podiums}</span><span>${d.dnfs}</span></div>`).join("")}</div>`;}
+function archiveConstructorStandingsHtml(list=[]){return `<div class="history-table constructor-history"><div class="history-table-head"><span>#</span><span>车队</span><span>积分</span><span>胜</span><span>台</span></div>${list.map(t=>`<div class="history-table-row"><b>${t.rank}</b><span>${escapeHtml(t.name||teams[t.id]?.zh||t.id)}</span><strong>${t.points}</strong><span>${t.wins}</span><span>${t.podiums}</span></div>`).join("")}</div>`;}
+function archiveRosterHtml(list=[]){return `<div class="history-rosters">${list.map(t=>`<div><strong>${escapeHtml(t.name||teams[t.id]?.zh||t.id)}</strong><span>${(t.roster||[]).map(d=>`${escapeHtml(d.short)} · ${escapeHtml(d.name)}`).join(" / ")||"无有效阵容"}</span></div>`).join("")}</div>`;}
+function archiveRaceHistoryHtml(list=[]){if(!list.length)return `<p class="archive-empty">该赛季没有可用的分站历史。</p>`;return `<div class="history-races">${list.map(r=>{const player=r.player||{};return `<div><b>${escapeHtml(r.code||"")}</b><span>${escapeHtml(r.name||"")}</span><small>领奖台：${(r.podium||[]).map(d=>`P${d.pos} ${escapeHtml(d.short)}`).join(" · ")||"无记录"}</small><em>${player.retired?`玩家 DNF${player.reason?` · ${escapeHtml(player.reason)}`:""}`:`玩家 ${player.pos?`P${player.pos}`:"无记录"} · +${(player.racePoints||0)+(player.sprintPoints||0)} 分`}</em></div>`;}).join("")}</div>`;}
+function archiveSeasonHistoryHtml(records,archives){
+  const years=[...new Set([...records.map(r=>r.year),...archives.map(a=>a.year)])].sort((a,b)=>b-a);
+  if(!years.length)return `<section class="archive-section"><p class="archive-empty">完成第一个赛季后，这里会出现年度积分榜、阵容和分站历史。</p></section>`;
+  if(!years.includes(careerArchiveYear))careerArchiveYear=years[0];
+  const archive=archives.find(a=>a.year===careerArchiveYear),record=records.find(r=>r.year===careerArchiveYear);
+  const selector=`<div class="history-year-selector">${years.map(y=>`<button class="${y===careerArchiveYear?"active":""}" data-history-year="${y}">${y}</button>`).join("")}</div>`;
+  if(!archive)return `${selector}<section class="archive-section history-partial"><h3>${careerArchiveYear} 赛季 · 历史数据不完整</h3><p>该赛季来自旧版存档，只保留当时真实保存的玩家摘要，不补算冠军、完整榜单或阵容。</p>${record?`<div class="archive-grid">${[archiveStat("年度排名",`P${record.rank}`),archiveStat("积分",record.points),archiveStat("胜场",record.wins),archiveStat("领奖台",record.podiums),archiveStat("退赛",record.dnfs),archiveStat("车队",teams[record.teamId]?.zh||record.teamId||"-")].join("")}</div>`:""}</section>`;
+  const warning=archive.complete?"":`<div class="history-warning">该赛季在旧存档中途升级，最终积分榜有效，但早期分站和部分 AI 成绩不完整。</div>`;
+  return `${selector}${warning}<section class="archive-section"><h3>${archive.year} 车手积分榜</h3>${archiveDriverStandingsHtml(archive.driverStandings)}</section><section class="archive-section"><h3>${archive.year} 车队积分榜</h3>${archiveConstructorStandingsHtml(archive.constructorStandings)}</section><section class="archive-section"><h3>年度阵容</h3>${archiveRosterHtml(archive.constructorStandings)}</section><section class="archive-section"><h3>分站领奖台与玩家赛果</h3>${archiveRaceHistoryHtml(archive.races)}</section>`;
+}
+function archiveChampionsHtml(archives){
+  if(!archives.length)return `<section class="archive-section"><p class="archive-empty">尚无完整年度冠军记录。旧版部分历史不会推算冠军。</p></section>`;
+  return `<section class="archive-section"><h3>历届冠军</h3><div class="champion-history">${[...archives].sort((a,b)=>b.year-a.year).map(a=>`<div><b>${a.year}</b><span><small>车手冠军</small><strong>${escapeHtml(a.driverChampion?.short||"-")} · ${escapeHtml(a.driverChampion?.name||"无记录")}</strong><em>${escapeHtml(teams[a.driverChampion?.teamId]?.zh||a.driverChampion?.teamId||"-")} · ${a.driverChampion?.points??0} 分</em></span><span><small>车队冠军</small><strong>${escapeHtml(a.constructorChampion?.name||"无记录")}</strong><em>${a.constructorChampion?.points??0} 分</em></span>${a.complete?"":`<i>部分数据</i>`}</div>`).join("")}</div></section>`;
+}
+function archivePersonalRecordsHtml(records){
+  if(!records.length)return `<section class="archive-section"><p class="archive-empty">完成赛季后将生成个人纪录。</p></section>`;
+  const best=(key,compare=(a,b)=>b[key]-a[key])=>[...records].sort(compare)[0];
+  const bestRank=best("rank",(a,b)=>a.rank-b.rank),points=best("points"),wins=best("wins"),podiums=best("podiums"),gap=[...records].filter(r=>r.teammate&&Number.isFinite(r.teammate.pointsGap)).sort((a,b)=>b.teammate.pointsGap-a.teammate.pointsGap)[0];
+  const teamCount=new Set(records.map(r=>r.teamId).filter(Boolean)).size;
+  const cards=[archiveStat("世界冠军",state.career?.titles||0),archiveStat("最佳年度排名",`P${bestRank.rank} · ${bestRank.year}`),archiveStat("最高单季积分",`${points.points} · ${points.year}`),archiveStat("最多单季胜场",`${wins.wins} · ${wins.year}`),archiveStat("最多单季领奖台",`${podiums.podiums} · ${podiums.year}`),archiveStat("生涯总胜场",state.career?.totalWins||0),archiveStat("生涯总领奖台",state.career?.totalPodiums||0),archiveStat("最佳队友分差",gap?`${gap.teammate.pointsGap>=0?"+":""}${gap.teammate.pointsGap} · ${gap.year}`:"无记录"),archiveStat("效力车队",teamCount)];
+  return `<section class="archive-section"><h3>个人纪录</h3><div class="archive-grid personal-record-grid">${cards.join("")}</div></section>`;
+}
+function renderCareerArchiveTabs(parts){
+  const records=[...(state.career?.records||[])].sort((a,b)=>b.year-a.year),archives=[...(state.career?.seasonArchives||[])];
+  const tabs=[["overview","生涯总览"],["seasons","年度历史"],["champions","冠军名录"],["records","个人纪录"]];
+  const nav=`<div class="archive-tabs">${tabs.map(([id,label])=>`<button class="${careerArchiveTab===id?"active":""}" data-archive-tab="${id}">${label}</button>`).join("")}</div>`;
+  const content=careerArchiveTab==="seasons"?archiveSeasonHistoryHtml(records,archives):careerArchiveTab==="champions"?archiveChampionsHtml(archives):careerArchiveTab==="records"?archivePersonalRecordsHtml(records):`${parts.careerHtml}${growthArchiveHtml()}${parts.contractHtml}${parts.currentSeasonHtml}<section class="archive-section"><h3>历史赛季摘要</h3><div class="archive-records">${parts.recordRows}</div></section><section class="archive-section"><h3>转会 / 换季记录</h3><div class="archive-transfers">${parts.transferRows}</div></section>`;
+  return `${nav}<div class="archive-tab-content">${content}</div>`;
+}
 function renderCareerArchive(){
   const d=driver(state.driverId),c=currentContract(),contractTeam=teams[c.teamId]||teams[state.teamId],mate=c.teammateId?driver(c.teammateId):teammate();
   const summary=careerSummaryData(),records=[...(state.career?.records||[])].sort((a,b)=>b.year-a.year);
@@ -101,9 +136,11 @@ function renderCareerArchive(){
     archiveStat("最佳排名",summary.best?`P${summary.best}`:"-"),
     archiveStat("当前车队",teams[state.teamId]?.zh||"-")
   ].join("")}</div></section>`;
-  const recordRows=records.length?records.map(r=>`<div class="archive-record-row"><b>${r.year}</b><span>${escapeHtml(teams[r.teamId]?.zh||r.teamId||"-")}</span><span>P${r.rank}</span><span>${r.points} 分</span><span>${r.wins} 胜</span><span>${r.podiums} 台</span><small>${r.teammate?`${r.teammate.label} · ${r.teammate.pointsGap>=0?"+":""}${r.teammate.pointsGap} 分`:"无队友记录"}</small></div>`).join(""):`<p class="archive-empty">还没有完整赛季记录。</p>`;
+  const recordRows=records.length?records.map(r=>`<div class="archive-record-row"><b>${r.year}</b><span>${escapeHtml(teams[r.teamId]?.zh||r.teamId||"-")}</span><span>P${r.rank}</span><span>${r.points} 分</span><span>${r.wins} 胜</span><span>${r.podiums} 台</span><small>${r.teammate?`${escapeHtml(r.teammate.label)} · ${r.teammate.pointsGap>=0?"+":""}${r.teammate.pointsGap} 分`:"无队友记录"}</small></div>`).join(""):`<p class="archive-empty">还没有完整赛季记录。</p>`;
   const transferRows=(state.history||[]).filter(h=>h.phase==="新赛季").slice().reverse().map(h=>`<div class="archive-transfer-row"><b>${escapeHtml(h.title||"新赛季")}</b><span>${escapeHtml(h.choice||"")}</span></div>`).join("")||`<p class="archive-empty">还没有转会或换季记录。</p>`;
-  $("careerArchiveFull").innerHTML=`${careerHtml}${growthArchiveHtml()}${contractHtml}${currentSeasonHtml}<section class="archive-section"><h3>历史赛季</h3><div class="archive-records">${recordRows}</div></section><section class="archive-section"><h3>转会 / 换季记录</h3><div class="archive-transfers">${transferRows}</div></section>`;
+  $("careerArchiveFull").innerHTML=renderCareerArchiveTabs({careerHtml,contractHtml,currentSeasonHtml,recordRows,transferRows});
+  document.querySelectorAll("[data-archive-tab]").forEach(btn=>btn.onclick=()=>{careerArchiveTab=btn.dataset.archiveTab;renderCareerArchive();});
+  document.querySelectorAll("[data-history-year]").forEach(btn=>btn.onclick=()=>{careerArchiveYear=Number(btn.dataset.historyYear);renderCareerArchive();});
   document.querySelectorAll("[data-growth]").forEach(btn=>btn.onclick=()=>applyCustomGrowth(btn.dataset.growth));
 }
 function openCareerArchive(){

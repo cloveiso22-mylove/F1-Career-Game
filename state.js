@@ -23,6 +23,20 @@ function baseDriverTeams(){
   if(state?.customDriver)map[state.customDriver.id]=state.teamId||state.customDriver.team||null;
   return map;
 }
+function emptySeasonDriverStat(d){return {id:d.id,teamId:state?.driverTeams?.[d.id]??d.team??null,starts:0,wins:0,podiums:0,dnfs:0,bestFinish:null};}
+function initializeSeasonTracking(complete=true){
+  if(!state||state.careerMode!=="custom")return;
+  state.seasonDriverStats=Object.fromEntries(allDrivers().map(d=>[d.id,emptySeasonDriverStat(d)]));
+  state.seasonRaceHistory=[];
+  state.seasonHistoryComplete=complete;
+}
+function ensureSeasonTracking(){
+  if(!state||state.careerMode!=="custom")return;
+  state.seasonDriverStats=state.seasonDriverStats||{};
+  allDrivers().forEach(d=>{if(!state.seasonDriverStats[d.id])state.seasonDriverStats[d.id]=emptySeasonDriverStat(d);});
+  state.seasonRaceHistory=state.seasonRaceHistory||[];
+  if(typeof state.seasonHistoryComplete!=="boolean")state.seasonHistoryComplete=false;
+}
 function showView(id){document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===id));window.scrollTo(0,0);}
 function setTheme(teamId){document.documentElement.style.setProperty("--team",teams[teamId]?.color||"#58d3ff");}
 const TEAM_PERFORMANCE_KEYS=["base","speed","tyre","reliability","strategy"];
@@ -113,9 +127,20 @@ function migrateState(saved){
     saved.legacyMode=saved.careerMode==="real";
     saved.version=10;
   }
+  if((saved.version||1)<11){
+    saved.career=saved.career||{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]};
+    saved.career.seasonArchives=saved.career.seasonArchives||[];
+    if(saved.careerMode==="custom"){
+      saved.seasonDriverStats=saved.seasonDriverStats||{};
+      saved.seasonRaceHistory=saved.seasonRaceHistory||[];
+      saved.seasonHistoryComplete=(saved.phase==="development"||saved.phase==="team"||(saved.phase==="season"&&(saved.raceIndex||0)===0))&&!(saved.career.records||[]).some(r=>r.year===saved.seasonYear);
+    }
+    saved.version=11;
+  }
   saved.seasonYear=saved.seasonYear||2026;
   saved.career=saved.career||{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]};
   saved.career.records=saved.career.records||[];
+  saved.career.seasonArchives=saved.career.seasonArchives||[];
   saved.lastSeasonReview=saved.lastSeasonReview||null;
   saved.seasonCompletedYear=saved.seasonCompletedYear||null;
   saved.driverTeams=saved.driverTeams||baseDriverTeams();
@@ -136,6 +161,15 @@ function migrateState(saved){
   saved.stats=normalizeStatsObject(saved.stats);
   saved.points=saved.points||{};
   if(saved.driverId&&!Object.prototype.hasOwnProperty.call(saved.points,saved.driverId))saved.points[saved.driverId]=0;
+  if(saved.careerMode==="custom"){
+    saved.seasonDriverStats=saved.seasonDriverStats||{};
+    const roster=[...drivers,...(saved.customDriver?[saved.customDriver]:[])];
+    roster.forEach(d=>{if(!saved.seasonDriverStats[d.id])saved.seasonDriverStats[d.id]={id:d.id,teamId:saved.driverTeams?.[d.id]??d.team??null,starts:0,wins:0,podiums:0,dnfs:0,bestFinish:null};});
+    const playerSeason=saved.seasonDriverStats[saved.driverId];
+    if(playerSeason&&(saved.raceIndex||0)>0&&playerSeason.starts===0){playerSeason.starts=saved.raceIndex||0;playerSeason.wins=saved.wins||0;playerSeason.podiums=saved.podiums||0;playerSeason.dnfs=saved.dnfs||0;}
+    saved.seasonRaceHistory=saved.seasonRaceHistory||[];
+    if(typeof saved.seasonHistoryComplete!=="boolean")saved.seasonHistoryComplete=false;
+  }
   return saved;
 }
 function load(){try{return migrateState(JSON.parse(localStorage.getItem(SAVE_KEY)));}catch{return null;}}

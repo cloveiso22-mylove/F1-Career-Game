@@ -278,6 +278,24 @@ function autoRace(){
   const scenario=raceScenario(r,state.raceIndex);
   raceChoice(automaticChoiceIndex(r,scenario),true);
 }
+function trackSeasonRace(r,results,sprint){
+  if(state.careerMode!=="custom")return;
+  ensureSeasonTracking();
+  results.forEach(entry=>{
+    const d=driver(entry.id),stat=state.seasonDriverStats[entry.id]||emptySeasonDriverStat(d);
+    stat.teamId=rosterTeam(entry.id);stat.starts++;
+    if(entry.incident?.retired)stat.dnfs++;
+    else{
+      if(entry.pos===1)stat.wins++;
+      if(entry.pos<=3)stat.podiums++;
+      stat.bestFinish=stat.bestFinish===null?entry.pos:Math.min(stat.bestFinish,entry.pos);
+    }
+    state.seasonDriverStats[entry.id]=stat;
+  });
+  const identity=entry=>{const d=driver(entry.id);return {pos:entry.pos,id:d.id,name:d.name,short:d.short,teamId:rosterTeam(entry.id)};};
+  const player=results.find(x=>x.id===state.driverId),sprintEntry=(sprint||[]).find(x=>x.id===state.driverId);
+  state.seasonRaceHistory.push({code:r.code,name:r.name,podium:results.filter(x=>!x.incident?.retired).slice(0,3).map(identity),player:{pos:player?.incident?.retired?null:player?.pos||null,racePoints:player?.racePoints||0,sprintPoints:sprintEntry?.sprintPoints||0,retired:!!player?.incident?.retired,reason:player?.incident?.reason||null}});
+}
 function raceChoice(index,auto=false){
   const r=races[state.raceIndex],scenario=raceScenario(r,state.raceIndex),c=scenario.choices[index],p=playerPerformance(r,c,auto),beforeRanks=rankMap(standings());const results=racingDrivers().map(d=>{if(d.id===state.driverId)return {id:d.id,score:p.score,choice:c,incident:p.incident,player:true,racePoints:0,sprintPoints:0};const ai=aiPerformanceDetail(d,r,scenario);return {id:d.id,score:ai.score,choice:ai.choice,incident:ai.incident,player:false,racePoints:0,sprintPoints:0};}).sort((a,b)=>b.score-a.score);
   results.sort((a,b)=>(a.incident?.retired?1:0)-(b.incident?.retired?1:0)||b.score-a.score);
@@ -287,7 +305,7 @@ function raceChoice(index,auto=false){
   let sprintGain=0;
   let sprint=[];
   if(r.sprint){sprint=results.slice().sort((a,b)=>(b.score+(random()-.5)*8)-(a.score+(random()-.5)*8));sprint.forEach((x,i)=>x.sprintPos=i+1);sprint.slice(0,8).forEach((x,i)=>{const pts=SPRINT_POINTS[i];x.sprintPoints=pts;state.points[x.id]+=pts;if(x.id===state.driverId)sprintGain=pts;});}
-  if(!p.incident?.retired&&pos===1)state.wins++;if(!p.incident?.retired&&pos<=3)state.podiums++;if(p.incident?.retired)state.dnfs++;
+  if(!p.incident?.retired&&pos===1)state.wins++;if(!p.incident?.retired&&pos<=3)state.podiums++;if(p.incident?.retired)state.dnfs++;trackSeasonRace(r,results,sprint);
   const trustResult=settleRaceTrust({pos,incident:p.incident,choice:c,auto});
   state.stats.risk=auto?clamp(state.stats.risk-1,0,30):clamp(state.stats.risk+Math.max(-1,Math.round((c.risk||0)/3)),0,30);state.history.push({phase:"比赛",title:r.name,choice:c.label,pos,incident:p.incident,auto});
   const afterRanks=rankMap(standings());
@@ -335,7 +353,7 @@ function renderRaceReport(report){
 // the record used by offers, negotiation chance and next-season adjustments.
 function completeSeason(){
   if(state.seasonCompletedYear===state.seasonYear)return state.career.records[state.career.records.length-1];
-  const list=standings();
+  const list=state.careerMode==="custom"?historicalDriverStandings().map(d=>({...driver(d.id),pts:d.points,activeTeam:d.teamId})):standings();
   const rank=list.findIndex(d=>d.id===state.driverId)+1;
   const me=list[rank-1];
   const teammateReview=teammateComparisonFromStandings(list);
@@ -346,11 +364,29 @@ function completeSeason(){
   state.career.totalWins+=state.wins;
   state.career.totalPodiums+=state.podiums;
   state.career.records.push(record);
+  if(state.careerMode==="custom")state.career.seasonArchives.push(buildSeasonArchive(record));
   state.seasonCompletedYear=state.seasonYear;
   const growthLine=awardCustomGrowth(record);
   const teammateLine=teammateSeasonLine(teammateReview);
   state.lastSeasonReview=`${state.seasonYear} 赛季：你以 ${me.pts} 分排名 P${rank}，取得 ${state.wins} 场胜利和 ${state.podiums} 次领奖台。${teammateLine?` ${teammateLine}`:""} 信任结算：${record.trustSettlement.summary}。${growthLine?` ${growthLine}`:""}`;
   return record;
+}
+function seasonResultComparator(a,b){
+  return b.points-a.points||b.wins-a.wins||b.podiums-a.podiums||(a.bestFinish??99)-(b.bestFinish??99)||String(a.id).localeCompare(String(b.id));
+}
+function historicalDriverStandings(){
+  ensureSeasonTracking();
+  return racingDrivers().map(d=>{const s=state.seasonDriverStats[d.id]||emptySeasonDriverStat(d);return {id:d.id,name:d.name,short:d.short,teamId:rosterTeam(d.id),points:state.points[d.id]||0,wins:s.wins||0,podiums:s.podiums||0,bestFinish:s.bestFinish??null,dnfs:s.dnfs||0};}).sort(seasonResultComparator).map((d,i)=>({...d,rank:i+1}));
+}
+function buildSeasonArchive(record){
+  ensureSeasonTracking();
+  const driverStandings=historicalDriverStandings();
+  const constructorStandings=Object.keys(teams).map(teamId=>{
+    const members=driverStandings.filter(d=>d.teamId===teamId),best=members.map(d=>d.bestFinish).filter(x=>x!==null);
+    return {id:teamId,name:teams[teamId].zh,points:members.reduce((n,d)=>n+d.points,0),wins:members.reduce((n,d)=>n+d.wins,0),podiums:members.reduce((n,d)=>n+d.podiums,0),bestFinish:best.length?Math.min(...best):null,roster:members.map(d=>({id:d.id,name:d.name,short:d.short}))};
+  }).sort(seasonResultComparator).map((t,i)=>({...t,rank:i+1}));
+  const champion=driverStandings[0],constructorChampion=constructorStandings[0];
+  return {year:state.seasonYear,complete:!!state.seasonHistoryComplete,partialReason:state.seasonHistoryComplete?null:"upgraded_mid_season",driverChampion:champion?{id:champion.id,name:champion.name,short:champion.short,teamId:champion.teamId,points:champion.points}:null,constructorChampion:constructorChampion?{teamId:constructorChampion.id,name:constructorChampion.name,points:constructorChampion.points}:null,driverStandings,constructorStandings,races:(state.seasonRaceHistory||[]).map(x=>JSON.parse(JSON.stringify(x))),player:JSON.parse(JSON.stringify(record))};
 }
 function contractTargetCodeFor(teamId,proof=false){
   const base=effectiveTeam(teamId).base;
@@ -736,6 +772,7 @@ function startNextSeason(contract=null){
   state.devIndex=0;state.raceIndex=0;state.wins=0;state.podiums=0;state.dnfs=0;state.phase="development";
   state.seasonTrustGain=0;state.pointsStreak=0;
   allDrivers().forEach(d=>state.points[d.id]=0);
+  initializeSeasonTracking(true);
   state.history.push({phase:"新赛季",title:`进入 ${state.seasonYear} 赛季`,choice:impact});
   save();showView("game");renderGame();
 }
