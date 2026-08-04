@@ -14,14 +14,13 @@
     <div class="landing-copy">
       <p class="eyebrow">2026 DRIVER CAREER · LOCAL EDITION</p>
       <h1>决胜线<span>BEYOND THE LIMIT</span></h1>
-      <p class="lead">选择一位现实车手，征战完整的 2026 赛历。速度只是起点，真正决定冠军的是你在压力下做出的选择。</p>
+      <p class="lead">创建属于你的车手，与现实对手征战完整的 2026 赛历。速度只是起点，真正决定冠军的是你在压力下做出的选择。</p>
       <div class="landing-stats">
-        <div><strong>22</strong><span>现实车手</span></div>
+        <div><strong>22</strong><span>现实对手</span></div>
         <div><strong>11</strong><span>现实车队</span></div>
         <div><strong>22</strong><span>完整分站</span></div>
       </div>
-      <button class="primary-btn" id="newGameBtn">现实车手生涯 <span>→</span></button>
-      <button class="ghost-btn" id="customGameBtn">自建车手生涯</button>
+      <button class="primary-btn" id="newGameBtn">创建车手生涯 <span>→</span></button>
       <button class="ghost-btn hidden" id="continueBtn">继续上次进度</button>
       <p class="disclaimer">非官方、本地个人娱乐作品。未使用任何官方图片、队徽或接口。</p>
     </div>
@@ -35,11 +34,11 @@
   <section id="setup" class="view setup-view">
     <header class="setup-header">
       <button class="back-btn" id="setupBack">← 返回</button>
-      <div><p class="eyebrow">CAREER SETUP</p><h2 id="setupTitle">选择你的车手</h2></div>
-      <span class="step-label" id="setupStep">01 / 02</span>
+      <div><p class="eyebrow">CAREER SETUP</p><h2 id="setupTitle">创建你的车手</h2></div>
+      <span class="step-label" id="setupStep">01 / 03</span>
     </header>
     <main class="setup-main">
-      <p class="section-intro" id="setupIntro">每位车手拥有不同的速度、经验和稳定性。选择后仍可决定新赛季效力的车队。</p>
+      <p class="section-intro" id="setupIntro">选择背景模板并分配属性点，然后决定你的第一支车队。</p>
       <div id="customCreator" class="custom-creator hidden">
         <div class="custom-form">
           <label>姓名<input id="customName" maxlength="18" placeholder="例如：李明"></label>
@@ -56,14 +55,13 @@
         <p class="custom-error" id="customError"></p>
         <button class="primary-btn" id="createCustomBtn">创建车手并选择车队</button>
       </div>
-      <div id="driverGrid" class="driver-grid"></div>
       <div id="teamGrid" class="team-grid hidden"></div>
     </main>
   </section>
 
   <section id="game" class="view game-view">
     <header class="game-header">
-      <div class="brand-mini">决胜线 <span>2026</span></div>
+      <div class="brand-mini">决胜线 <span>2026</span><small class="classic-mode-notice hidden" id="classicModeNotice">经典生涯 · 兼容模式</small></div>
       <div class="season-progress"><div id="progressFill"></div></div>
       <div class="header-actions">
         <button class="icon-btn auto-race-btn hidden" id="autoRaceBtn" title="由系统根据当前形势自动选择策略">系统代跑本站</button>

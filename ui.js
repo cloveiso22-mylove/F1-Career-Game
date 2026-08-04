@@ -6,7 +6,7 @@
 // ============================================================
 
 function renderGame(){
-  const d=driver(state.driverId),t=teams[state.teamId];setTheme(state.teamId);document.querySelector(".brand-mini span").textContent=state.seasonYear;$("autoRaceBtn").classList.toggle("hidden",state.phase!=="season");$("progressFill").style.width=`${progress()}%`;$("driverName").textContent=d.name;$("teamName").textContent=`${t.zh} · ${state.seasonYear} 赛季`;$("driverNumber").textContent=d.num;$("winsStat").textContent=state.wins;$("podiumsStat").textContent=state.podiums;$("pointsStat").textContent=state.points[d.id]||0;renderDriverProfile();renderStats();renderStandings();renderContractOverview();renderAchievementOverview();
+  const d=driver(state.driverId),t=teams[state.teamId];setTheme(state.teamId);document.querySelector(".brand-mini span").textContent=state.seasonYear;$("classicModeNotice").classList.toggle("hidden",!isClassicCareer());$("autoRaceBtn").classList.toggle("hidden",state.phase!=="season");$("progressFill").style.width=`${progress()}%`;$("driverName").textContent=d.name;$("teamName").textContent=`${t.zh} · ${state.seasonYear} 赛季`;$("driverNumber").textContent=d.num;$("winsStat").textContent=state.wins;$("podiumsStat").textContent=state.podiums;$("pointsStat").textContent=state.points[d.id]||0;renderDriverProfile();renderStats();renderStandings();renderContractOverview();renderAchievementOverview();
   if(state.phase==="development")renderDevelopment();else if(state.phase==="season")renderRace();else if(state.phase==="final")renderFinal();
 }
 function adaptationStage(){
@@ -92,7 +92,7 @@ function renderCareerArchive(){
     archiveStat("队友",mate?mate.short:"TBD")
   ].join("")}</div>${c.terms?.length?`<div class="contract-terms">${c.terms.map(termLabel).join(" · ")}</div>`:"<div class=\"contract-terms muted\">暂无特殊谈判条款</div>"}</div></section>`;
   const careerHtml=`<section class="archive-section"><h3>生涯总览</h3><div class="archive-grid">${[
-    archiveStat("模式",state.careerMode==="custom"?"自建车手":"现实车手"),
+    archiveStat("模式",state.careerMode==="custom"?"自建车手":"经典生涯（兼容模式）"),
     archiveStat("车手",`${d.short} · ${d.name}`),
     archiveStat("完成赛季",state.career?.seasons||0),
     archiveStat("世界冠军",state.career?.titles||0),
@@ -128,7 +128,7 @@ function renderStats(){
   $("formLabel").textContent=state.stats.risk>=12?"高风险":state.stats.risk>=6?"进取":"稳定";
 }
 function standings(){return racingDrivers().map(d=>({...d,pts:state.points[d.id]||0,activeTeam:rosterTeam(d.id)})).sort((a,b)=>b.pts-a.pts||b.rating-a.rating);}
-function standingRow(d,i,full=false){return `<div class="standing-row ${d.id===state.driverId?'player':''}"><span>${i+1}</span><span>${d.short} · ${d.name}</span>${full?`<span>${teams[d.activeTeam].zh}</span>`:""}<b>${d.pts}</b></div>`;}
+function standingRow(d,i,full=false){return `<div class="standing-row ${d.id===state.driverId?'player':''}"><span>${i+1}</span><span>${escapeHtml(d.short)} · ${escapeHtml(d.name)}</span>${full?`<span>${escapeHtml(teams[d.activeTeam].zh)}</span>`:""}<b>${d.pts}</b></div>`;}
 function renderStandings(){const list=standings();$("standingsMini").innerHTML=list.slice(0,5).map((d,i)=>standingRow(d,i)).join("");$("standingsFull").innerHTML=list.map((d,i)=>standingRow(d,i,true)).join("");}
 function escapeHtml(value){return String(value??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));}
 function rankMap(list){return Object.fromEntries(list.map((d,i)=>[d.id,i+1]));}
@@ -168,7 +168,7 @@ function resume(){state=load();if(!state)return beginSetup();setTheme(state.team
 // DOM event binding lives at the bottom so future file splitting can move
 // pure logic out first and leave startup wiring in game.js.
 
-$("newGameBtn").onclick=beginSetup;$("customGameBtn").onclick=beginCustomSetup;$("createCustomBtn").onclick=createCustomDriver;$("continueBtn").onclick=resume;$("setupBack").onclick=()=>{if(!$("customCreator").classList.contains("hidden")){customDraft=null;state=null;showView("landing");}else if(state&&state.phase==="team"&&!$("teamGrid").classList.contains("hidden")){state=null;beginSetup();}else showView("landing");};
+$("newGameBtn").onclick=beginCustomSetup;$("createCustomBtn").onclick=createCustomDriver;$("continueBtn").onclick=resume;$("setupBack").onclick=()=>{if(!$("customCreator").classList.contains("hidden")){customDraft=null;state=null;showView("landing");}else if(state&&state.phase==="team"&&!$("teamGrid").classList.contains("hidden")){state=null;beginCustomSetup();}else showView("landing");};
 $("saveExitBtn").onclick=()=>{save();showView("landing");updateContinue();};
 $("autoRaceBtn").onclick=autoRace;
 $("resultContinue").onclick=()=>{$("resultModal").classList.remove("open");if(pendingAction){const fn=pendingAction;pendingAction=null;fn();}};

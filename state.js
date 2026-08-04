@@ -59,7 +59,14 @@ function teamFormSummary(teamId){
   return parts.length?`${form.note||"年度技术状态变化"}：${parts.join(" · ")}`:(form.note||"");
 }
 function save(){if(state)localStorage.setItem(SAVE_KEY,JSON.stringify(state));updateContinue();}
-function updateContinue(){ $("continueBtn").classList.toggle("hidden",!localStorage.getItem(SAVE_KEY)); }
+function isClassicCareer(value=state){return value?.careerMode==="real";}
+function updateContinue(){
+  const raw=localStorage.getItem(SAVE_KEY),button=$("continueBtn");
+  button.classList.toggle("hidden",!raw);
+  if(!raw)return;
+  try{button.textContent=isClassicCareer(JSON.parse(raw))?"继续经典生涯（兼容模式）":"继续上次进度";}
+  catch{button.textContent="继续上次进度";}
+}
 function migrateState(saved){
   if(!saved)return null;
   if((saved.version||1)<3){
@@ -102,6 +109,10 @@ function migrateState(saved){
     saved.pointsStreak=saved.pointsStreak||0;
     saved.version=9;
   }
+  if((saved.version||1)<10){
+    saved.legacyMode=saved.careerMode==="real";
+    saved.version=10;
+  }
   saved.seasonYear=saved.seasonYear||2026;
   saved.career=saved.career||{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]};
   saved.career.records=saved.career.records||[];
@@ -113,6 +124,7 @@ function migrateState(saved){
   saved.negotiations=saved.negotiations||null;
   saved.teamForm=saved.teamForm||{};
   saved.careerMode=saved.careerMode||"real";
+  saved.legacyMode=saved.careerMode==="real";
   saved.customDriver=saved.customDriver||null;
   saved.seasonTrustGain=clamp(Math.round(saved.seasonTrustGain||0),0,10);
   saved.pointsStreak=clamp(Math.round(saved.pointsStreak||0),0,2);

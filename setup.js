@@ -1,22 +1,14 @@
 "use strict";
 
 // 03. Career setup and roster management
-// Future custom-driver work should start here: add allDrivers(), then make
-// driver(), baseDriverTeams(), standings() and race generation use it.
+// New careers always use a custom driver. Reality-driver careers remain
+// loadable only through legacy saves.
 // ============================================================
 
-function renderDriverGrid(){
-  $("driverGrid").innerHTML=realDrivers().map(d=>{const t=teams[d.team];return `<button class="driver-card" style="--card:${t.color}" data-driver="${d.id}"><span class="num">${d.num}</span><small>${t.zh} · ${d.short}</small><strong>${d.name}</strong><div class="driver-meta"><span>速度 ${d.rating}</span><span>经验 ${d.experience}</span><span>稳定 ${d.consistency}</span></div></button>`}).join("");
-  document.querySelectorAll("[data-driver]").forEach(b=>b.onclick=()=>selectDriver(b.dataset.driver));
-}
-function beginSetup(){state=null;customDraft=null;$("customCreator").classList.add("hidden");$("driverGrid").classList.remove("hidden");$("teamGrid").classList.add("hidden");$("setupTitle").textContent="选择你的车手";$("setupStep").textContent="01 / 02";$("setupIntro").textContent="每位车手拥有不同的速度、经验和稳定性。选择后仍可决定新赛季效力的车队。";renderDriverGrid();showView("setup");}
-function selectDriver(id){
-  const d=driver(id),t=teams[d.team];state={version:9,careerMode:"real",customDriver:null,teamForm:{},seed:(Date.now()>>>0),driverId:id,originTeam:d.team,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:t.speed,tyre:t.tyre,reliability:t.reliability,strategy:t.strategy,trust:75,risk:0},seasonTrustGain:0,pointsStreak:0,points:{},wins:0,podiums:0,dnfs:0,history:[]};
-  renderTeamGrid();
-}
+function beginSetup(){beginCustomSetup();}
 function beginCustomSetup(){
   state=null;customDraft={backgroundId:"f2",adds:{rating:0,experience:0,consistency:0}};
-  $("driverGrid").classList.add("hidden");$("teamGrid").classList.add("hidden");$("customCreator").classList.remove("hidden");
+  $("teamGrid").classList.add("hidden");$("customCreator").classList.remove("hidden");
   $("setupTitle").textContent="创建你的车手";$("setupStep").textContent="01 / 03";$("setupIntro").textContent="选择背景模板，再分配 8 点自由加点。单项最高 82，之后再选择你的第一支 F1 车队。";
   $("customName").value=$("customName").value||"";
   $("customShort").value=$("customShort").value||"YOU";
@@ -58,11 +50,11 @@ function createCustomDriver(){
   if(realDrivers().some(d=>d.num===num)){$("customError").textContent="这个车号已被现实车手使用，请换一个。";return;}
   const bg=customBackground();
   const customDriver={id:"player_custom",name,short,num,nationality:nation,background:bg.name,team:null,rating:customValue("rating"),experience:customValue("experience"),consistency:customValue("consistency"),growthPoints:0,growthLog:[]};
-  state={version:9,careerMode:"custom",customDriver,teamForm:{},seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},seasonTrustGain:0,pointsStreak:0,points:{},wins:0,podiums:0,dnfs:0,history:[]};
+  state={version:10,careerMode:"custom",legacyMode:false,customDriver,teamForm:{},seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]},devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},seasonTrustGain:0,pointsStreak:0,points:{},wins:0,podiums:0,dnfs:0,history:[]};
   state.customDriver.team=null;state.driverTeams[state.driverId]=null;$("customCreator").classList.add("hidden");renderTeamGrid();
 }
 function renderTeamGrid(){
-  $("customCreator").classList.add("hidden");$("driverGrid").classList.add("hidden");$("teamGrid").classList.remove("hidden");$("setupTitle").textContent="决定新赛季去向";$("setupStep").textContent=state.careerMode==="custom"?"03 / 03":"02 / 02";$("setupIntro").textContent=`${driver(state.driverId).name} 收到了所有车队的项目说明。强队更接近冠军，后排车队则能提供更大的逆袭空间。`;
+  $("customCreator").classList.add("hidden");$("teamGrid").classList.remove("hidden");$("setupTitle").textContent="决定新赛季去向";$("setupStep").textContent=state.careerMode==="custom"?"03 / 03":"经典生涯";$("setupIntro").textContent=`${driver(state.driverId).name} 收到了所有车队的项目说明。强队更接近冠军，后排车队则能提供更大的逆袭空间。`;
   $("teamGrid").innerHTML=Object.entries(teams).map(([id,t])=>`<button class="team-card" style="--card:${t.color}" data-team="${id}"><small>${id===state.originTeam?"当前车队 · ":"新合同 · "}${t.name}</small><strong>${t.zh}</strong><span>${t.desc}</span><div class="team-score">${[1,2,3,4,5].map(n=>`<i class="${t.base>=55+n*7?'on':''}"></i>`).join("")}</div></button>`).join("");
   document.querySelectorAll("[data-team]").forEach(b=>b.onclick=()=>chooseTeam(b.dataset.team));
 }
