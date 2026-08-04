@@ -45,6 +45,7 @@
           <label>缩写<input id="customShort" maxlength="4" placeholder="LIM"></label>
           <label>车号<input id="customNumber" type="number" min="2" max="99" value="24"></label>
           <label>国籍/地区<input id="customNation" maxlength="16" placeholder="中国"></label>
+          <label>年龄<input id="customAge" type="number" min="18" max="32" value="20"><small id="customAgeHint">成长期 · 年龄成长上限 96</small></label>
         </div>
         <div id="backgroundGrid" class="background-grid"></div>
         <div class="custom-points">
@@ -151,6 +152,21 @@
     </div>
   </section>
 
+  <section id="retired" class="view final-view">
+    <div class="final-glow"></div>
+    <main class="final-card">
+      <p class="eyebrow">RETIRED HALL OF FAME · READ ONLY</p>
+      <div class="final-rank">HOF</div>
+      <h1 id="retiredTitle">退役名人堂</h1>
+      <p id="retiredSummary"></p>
+      <div class="final-stats" id="retiredStats"></div>
+      <div class="final-actions">
+        <button class="primary-btn" id="retiredArchiveBtn">查看完整生涯档案</button>
+        <button class="ghost-btn" id="retiredNewCareerBtn">创建新生涯</button>
+      </div>
+    </main>
+  </section>
+
   <div id="resultModal" class="modal" role="dialog" aria-modal="true">
     <div class="modal-card result-modal-card">
       <p class="eyebrow" id="resultEyebrow">RACE RESULT</p>
@@ -177,9 +193,21 @@
     </div>
   </div>
 
+  <div id="ageConfirmModal" class="modal" role="dialog" aria-modal="true">
+    <div class="modal-card age-confirm-card">
+      <p class="eyebrow">SAVE V12 MIGRATION</p>
+      <h2>确认当前年龄</h2>
+      <p id="ageConfirmText"></p>
+      <label>当前年龄<input id="ageConfirmInput" type="number" min="18" max="44"></label>
+      <p class="custom-error" id="ageConfirmError"></p>
+      <button class="primary-btn" id="confirmAgeBtn">永久确认并继续</button>
+    </div>
+  </div>
+
   <script src="data.js"></script>
   <script src="state.js"></script>
   <script src="setup.js"></script>
+  <script src="lifecycle.js"></script>
   <script src="season.js"></script>
   <script src="ui.js"></script>
   <script src="game.js"></script>

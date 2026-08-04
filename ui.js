@@ -7,7 +7,7 @@
 
 function renderGame(){
   const d=driver(state.driverId),t=teams[state.teamId];setTheme(state.teamId);document.querySelector(".brand-mini span").textContent=state.seasonYear;$("classicModeNotice").classList.toggle("hidden",!isClassicCareer());$("autoRaceBtn").classList.toggle("hidden",state.phase!=="season");$("progressFill").style.width=`${progress()}%`;$("driverName").textContent=d.name;$("teamName").textContent=`${t.zh} · ${state.seasonYear} 赛季`;$("driverNumber").textContent=d.num;$("winsStat").textContent=state.wins;$("podiumsStat").textContent=state.podiums;$("pointsStat").textContent=state.points[d.id]||0;renderDriverProfile();renderStats();renderStandings();renderContractOverview();renderAchievementOverview();
-  if(state.phase==="development")renderDevelopment();else if(state.phase==="season")renderRace();else if(state.phase==="final")renderFinal();
+  if(state.phase==="lifecycle")renderLifecycleEvent();else if(state.phase==="development")renderDevelopment();else if(state.phase==="season")renderRace();else if(state.phase==="final")renderFinal();
 }
 function adaptationStage(){
   const seasons=state.career?.seasons||0;
@@ -24,9 +24,9 @@ function renderDriverProfile(){
     card.classList.add("hidden");
     return;
   }
-  const stage=adaptationStage();
-  $("driverProfileStage").textContent=stage.label;
-  $("driverProfileInfo").innerHTML=`<div class="driver-profile-grid"><div><strong>${d.rating}</strong><span>速度</span></div><div><strong>${d.experience}</strong><span>经验</span></div><div><strong>${d.consistency}</strong><span>稳定</span></div></div><div class="driver-profile-note"><b>${escapeHtml(d.background||"自建车手")}</b><span>${escapeHtml(stage.note)}</span></div>`;
+  const stage=adaptationStage(),life=lifecycleStage(d.age);
+  $("driverProfileStage").textContent=`${d.age} 岁 · ${life.label}`;
+  $("driverProfileInfo").innerHTML=`<div class="driver-profile-grid"><div><strong>${d.rating}</strong><span>速度</span></div><div><strong>${d.experience}</strong><span>经验</span></div><div><strong>${d.consistency}</strong><span>稳定</span></div></div><div class="driver-profile-note"><b>${escapeHtml(d.background||"自建车手")}</b><span>${escapeHtml(stage.note)}</span><span>年龄成长上限 ${life.cap}${state.retirementAnnounced?` · 已宣布 ${state.retirementSeason} 赛季退役`:""}</span></div>`;
   card.classList.remove("hidden");
 }
 function currentContract(){
@@ -66,6 +66,12 @@ function growthArchiveHtml(){
   const log=(d.growthLog||[]).slice(-3).reverse().map(x=>`<small>${x.year}：+${x.points} 点 · P${x.rank} · ${escapeHtml(x.teammate)}</small>`).join("")||"<small>赛季结束后根据排名、胜场、队友对比、退赛数和低能力追赶补偿获得成长点。</small>";
   return `<section class="archive-section"><h3>车手成长</h3><div class="growth-panel"><div class="growth-head"><strong>${points}</strong><span>可用成长点 · 当前上限 ${cap}</span></div>${rows}<div class="growth-log">${log}</div></div></section>`;
 }
+function lifecycleArchiveHtml(){
+  if(state.careerMode!=="custom")return "";
+  const log=(state.lifecycleLog||[]).slice().reverse();
+  const rows=log.map(x=>`<div class="archive-transfer-row"><b>${x.year} · ${x.age} 岁 · ${escapeHtml(x.stage)}</b><span>${escapeHtml(lifecycleDeltaHtml(x.changes))} · 年龄上限 ${x.cap}</span></div>`).join("")||`<p class="archive-empty">完成首个换季后将记录年度年龄与能力变化。</p>`;
+  return `<section class="archive-section"><h3>生命周期日志</h3><div class="archive-transfers">${rows}</div></section>`;
+}
 let careerArchiveTab="overview";
 let careerArchiveYear=null;
 function archiveDriverStandingsHtml(list=[]){return `<div class="history-table"><div class="history-table-head"><span>#</span><span>车手</span><span>车队</span><span>积分</span><span>胜</span><span>台</span><span>退赛</span></div>${list.map(d=>`<div class="history-table-row"><b>${d.rank}</b><span>${escapeHtml(d.short)} · ${escapeHtml(d.name)}</span><span>${escapeHtml(teams[d.teamId]?.zh||d.teamId||"-")}</span><strong>${d.points}</strong><span>${d.wins}</span><span>${d.podiums}</span><span>${d.dnfs}</span></div>`).join("")}</div>`;}
@@ -91,14 +97,15 @@ function archivePersonalRecordsHtml(records){
   const best=(key,compare=(a,b)=>b[key]-a[key])=>[...records].sort(compare)[0];
   const bestRank=best("rank",(a,b)=>a.rank-b.rank),points=best("points"),wins=best("wins"),podiums=best("podiums"),gap=[...records].filter(r=>r.teammate&&Number.isFinite(r.teammate.pointsGap)).sort((a,b)=>b.teammate.pointsGap-a.teammate.pointsGap)[0];
   const teamCount=new Set(records.map(r=>r.teamId).filter(Boolean)).size;
-  const cards=[archiveStat("世界冠军",state.career?.titles||0),archiveStat("最佳年度排名",`P${bestRank.rank} · ${bestRank.year}`),archiveStat("最高单季积分",`${points.points} · ${points.year}`),archiveStat("最多单季胜场",`${wins.wins} · ${wins.year}`),archiveStat("最多单季领奖台",`${podiums.podiums} · ${podiums.year}`),archiveStat("生涯总胜场",state.career?.totalWins||0),archiveStat("生涯总领奖台",state.career?.totalPodiums||0),archiveStat("最佳队友分差",gap?`${gap.teammate.pointsGap>=0?"+":""}${gap.teammate.pointsGap} · ${gap.year}`:"无记录"),archiveStat("效力车队",teamCount)];
+  const peak=[...(state.career?.seasonArchives||[])].map(a=>a.player?.attributes).filter(Boolean).concat((state.lifecycleLog||[]).map(x=>x.attributes)).sort((a,b)=>(b.rating+b.experience+b.consistency)-(a.rating+a.experience+a.consistency))[0];
+  const cards=[archiveStat("世界冠军",state.career?.titles||0),archiveStat("最佳年度排名",`P${bestRank.rank} · ${bestRank.year}`),archiveStat("最高单季积分",`${points.points} · ${points.year}`),archiveStat("最多单季胜场",`${wins.wins} · ${wins.year}`),archiveStat("最多单季领奖台",`${podiums.podiums} · ${podiums.year}`),archiveStat("生涯总胜场",state.career?.totalWins||0),archiveStat("生涯总领奖台",state.career?.totalPodiums||0),archiveStat("最佳队友分差",gap?`${gap.teammate.pointsGap>=0?"+":""}${gap.teammate.pointsGap} · ${gap.year}`:"无记录"),archiveStat("效力车队",teamCount),archiveStat("首秀年龄",state.customDriver?.debutAge??"-"),archiveStat("退役年龄",state.retiredAge??"-"),archiveStat("生涯长度",`${state.career?.seasons||0} 赛季`),archiveStat("巅峰能力",peak?`${peak.rating}/${peak.experience}/${peak.consistency}`:"-")];
   return `<section class="archive-section"><h3>个人纪录</h3><div class="archive-grid personal-record-grid">${cards.join("")}</div></section>`;
 }
 function renderCareerArchiveTabs(parts){
   const records=[...(state.career?.records||[])].sort((a,b)=>b.year-a.year),archives=[...(state.career?.seasonArchives||[])];
   const tabs=[["overview","生涯总览"],["seasons","年度历史"],["champions","冠军名录"],["records","个人纪录"]];
   const nav=`<div class="archive-tabs">${tabs.map(([id,label])=>`<button class="${careerArchiveTab===id?"active":""}" data-archive-tab="${id}">${label}</button>`).join("")}</div>`;
-  const content=careerArchiveTab==="seasons"?archiveSeasonHistoryHtml(records,archives):careerArchiveTab==="champions"?archiveChampionsHtml(archives):careerArchiveTab==="records"?archivePersonalRecordsHtml(records):`${parts.careerHtml}${growthArchiveHtml()}${parts.contractHtml}${parts.currentSeasonHtml}<section class="archive-section"><h3>历史赛季摘要</h3><div class="archive-records">${parts.recordRows}</div></section><section class="archive-section"><h3>转会 / 换季记录</h3><div class="archive-transfers">${parts.transferRows}</div></section>`;
+  const content=careerArchiveTab==="seasons"?archiveSeasonHistoryHtml(records,archives):careerArchiveTab==="champions"?archiveChampionsHtml(archives):careerArchiveTab==="records"?archivePersonalRecordsHtml(records):`${parts.careerHtml}${growthArchiveHtml()}${lifecycleArchiveHtml()}${parts.contractHtml}${parts.currentSeasonHtml}<section class="archive-section"><h3>历史赛季摘要</h3><div class="archive-records">${parts.recordRows}</div></section><section class="archive-section"><h3>转会 / 换季记录</h3><div class="archive-transfers">${parts.transferRows}</div></section>`;
   return `${nav}<div class="archive-tab-content">${content}</div>`;
 }
 function renderCareerArchive(){
@@ -193,14 +200,15 @@ function renderFinal(){
   const teammateLine=teammateSeasonLine(record.teammate);
   setTheme(state.teamId);
   $("finalSeasonLabel").textContent=`${state.seasonYear} SEASON COMPLETE · CAREER ${state.career.seasons}`;
-  $("nextSeasonBtn").textContent=`查看 ${state.seasonYear+1} 车手市场`;
+  const finalRetirement=state.retirementAnnounced&&state.retirementSeason===state.seasonYear;
+  $("nextSeasonBtn").textContent=finalRetirement?"完成退役仪式":`查看 ${state.seasonYear+1} 车手市场`;
   $("finalRank").textContent=`P${rank}`;
   $("finalTitle").textContent=title;
   $("finalSummary").textContent=`${pointsSummary}${summary}${teammateLine?`\n\n${teammateLine}`:""}`;
   $("finalStats").innerHTML=`<div><strong>${state.points[state.driverId]}</strong><span>本季积分</span></div><div><strong>${state.wins}</strong><span>本季胜场</span></div><div><strong>${state.career.titles}</strong><span>生涯冠军</span></div><div><strong>${state.career.seasons}</strong><span>完成赛季</span></div>`;
   save();showView("final");
 }
-function resume(){state=load();if(!state)return beginSetup();setTheme(state.teamId||state.originTeam);if(state.phase==="team"){showView("setup");renderTeamGrid();}else if(state.phase==="final")renderFinal();else if(state.phase==="market")renderMarket();else{showView("game");renderGame();}}
+function resume(){state=load();if(!state)return beginSetup();if(state.ageConfirmationRequired){showView("landing");showAgeConfirmation();return;}setTheme(state.teamId||state.originTeam);if(state.phase==="team"){showView("setup");renderTeamGrid();}else if(state.phase==="final")renderFinal();else if(state.phase==="market")renderMarket();else if(state.phase==="retired")renderRetiredHallOfFame();else{showView("game");renderGame();}}
 
 // DOM event binding lives at the bottom so future file splitting can move
 // pure logic out first and leave startup wiring in game.js.
@@ -214,7 +222,10 @@ $("standingsModal").onclick=e=>{if(e.target===$("standingsModal"))$("standingsMo
 $("careerArchiveBtn").onclick=openCareerArchive;$("finalCareerArchiveBtn").onclick=openCareerArchive;$("closeCareerArchive").onclick=()=>$("careerArchiveModal").classList.remove("open");
 $("careerArchiveModal").onclick=e=>{if(e.target===$("careerArchiveModal"))$("careerArchiveModal").classList.remove("open");};
 $("restartBtn").onclick=()=>{localStorage.removeItem(SAVE_KEY);beginSetup();};
-$("nextSeasonBtn").onclick=openMarket;
+$("confirmAgeBtn").onclick=confirmMigratedAge;
+$("retiredArchiveBtn").onclick=openCareerArchive;
+$("retiredNewCareerBtn").onclick=()=>{localStorage.removeItem(SAVE_KEY);beginSetup();};
+$("nextSeasonBtn").onclick=()=>state.retirementAnnounced&&state.retirementSeason===state.seasonYear?finalizeRetirement():openMarket();
 $("marketBackBtn").onclick=()=>{state.phase="final";save();renderFinal();};
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open"));}});
 

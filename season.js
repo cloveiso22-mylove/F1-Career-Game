@@ -376,7 +376,7 @@ function seasonResultComparator(a,b){
 }
 function historicalDriverStandings(){
   ensureSeasonTracking();
-  return racingDrivers().map(d=>{const s=state.seasonDriverStats[d.id]||emptySeasonDriverStat(d);return {id:d.id,name:d.name,short:d.short,teamId:rosterTeam(d.id),points:state.points[d.id]||0,wins:s.wins||0,podiums:s.podiums||0,bestFinish:s.bestFinish??null,dnfs:s.dnfs||0};}).sort(seasonResultComparator).map((d,i)=>({...d,rank:i+1}));
+  return racingDrivers().map(d=>{const s=state.seasonDriverStats[d.id]||emptySeasonDriverStat(d);return {id:d.id,name:d.name,short:d.short,teamId:rosterTeam(d.id),age:d.age??null,rating:d.rating,experience:d.experience,consistency:d.consistency,points:state.points[d.id]||0,wins:s.wins||0,podiums:s.podiums||0,bestFinish:s.bestFinish??null,dnfs:s.dnfs||0};}).sort(seasonResultComparator).map((d,i)=>({...d,rank:i+1}));
 }
 function buildSeasonArchive(record){
   ensureSeasonTracking();
@@ -386,7 +386,8 @@ function buildSeasonArchive(record){
     return {id:teamId,name:teams[teamId].zh,points:members.reduce((n,d)=>n+d.points,0),wins:members.reduce((n,d)=>n+d.wins,0),podiums:members.reduce((n,d)=>n+d.podiums,0),bestFinish:best.length?Math.min(...best):null,roster:members.map(d=>({id:d.id,name:d.name,short:d.short}))};
   }).sort(seasonResultComparator).map((t,i)=>({...t,rank:i+1}));
   const champion=driverStandings[0],constructorChampion=constructorStandings[0];
-  return {year:state.seasonYear,complete:!!state.seasonHistoryComplete,partialReason:state.seasonHistoryComplete?null:"upgraded_mid_season",driverChampion:champion?{id:champion.id,name:champion.name,short:champion.short,teamId:champion.teamId,points:champion.points}:null,constructorChampion:constructorChampion?{teamId:constructorChampion.id,name:constructorChampion.name,points:constructorChampion.points}:null,driverStandings,constructorStandings,races:(state.seasonRaceHistory||[]).map(x=>JSON.parse(JSON.stringify(x))),player:JSON.parse(JSON.stringify(record))};
+  const player={...record,age:state.customDriver?.age??null,attributes:state.customDriver?{rating:state.customDriver.rating,experience:state.customDriver.experience,consistency:state.customDriver.consistency}:null,lifecycleStage:state.customDriver?.age?lifecycleStage(state.customDriver.age).label:null};
+  return {year:state.seasonYear,complete:!!state.seasonHistoryComplete,partialReason:state.seasonHistoryComplete?null:"upgraded_mid_season",driverChampion:champion?{id:champion.id,name:champion.name,short:champion.short,teamId:champion.teamId,points:champion.points}:null,constructorChampion:constructorChampion?{teamId:constructorChampion.id,name:constructorChampion.name,points:constructorChampion.points}:null,driverStandings,constructorStandings,races:(state.seasonRaceHistory||[]).map(x=>JSON.parse(JSON.stringify(x))),player:JSON.parse(JSON.stringify(player))};
 }
 function contractTargetCodeFor(teamId,proof=false){
   const base=effectiveTeam(teamId).base;
@@ -642,11 +643,13 @@ function renderMarket(){
   showView("market");
 }
 function openMarket(){
+  if(state.retired||state.retirementAnnounced&&state.retirementSeason===state.seasonYear)return;
   state.phase="market";
   save();
   renderMarket();
 }
 function acceptMarketOffer(index){
+  if(state.retired)return;
   const offer=generateMarketOffers()[index];
   if(!offer)return;
   const previous=teams[state.teamId].zh,displaced=movePlayerToTeam(offer.teamId);
@@ -729,6 +732,7 @@ function generateTeamForm(record,contract=null){
   return form;
 }
 function startNextSeason(contract=null){
+  if(state.retired||state.retirementAnnounced&&state.retirementSeason===state.seasonYear)return;
   const record=completeSeason();
   state.teamForm=generateTeamForm(record,contract);
   const t=playerBaseStats(state.teamId);
@@ -769,10 +773,11 @@ function startNextSeason(contract=null){
   state.marketOffers=null;
   state.negotiations=null;
   state.seasonCompletedYear=null;
-  state.devIndex=0;state.raceIndex=0;state.wins=0;state.podiums=0;state.dnfs=0;state.phase="development";
+  state.devIndex=0;state.raceIndex=0;state.wins=0;state.podiums=0;state.dnfs=0;state.phase=state.careerMode==="custom"?"lifecycle":"development";
   state.seasonTrustGain=0;state.pointsStreak=0;
   allDrivers().forEach(d=>state.points[d.id]=0);
   initializeSeasonTracking(true);
+  if(state.phase==="lifecycle")prepareLifecycleEvent();
   state.history.push({phase:"新赛季",title:`进入 ${state.seasonYear} 赛季`,choice:impact});
   save();showView("game");renderGame();
 }

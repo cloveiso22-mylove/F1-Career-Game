@@ -8,7 +8,7 @@ const vm=require("node:vm");
 const root=path.resolve(__dirname,"..");
 const read=file=>fs.readFileSync(path.join(root,file),"utf8");
 const uiSource=read("ui.js").split("// DOM event binding lives")[0];
-const source=[read("data.js"),read("state.js"),read("setup.js"),read("season.js"),uiSource].join("\n");
+const source=[read("data.js"),read("state.js"),read("setup.js"),read("lifecycle.js"),read("season.js"),uiSource].join("\n");
 const context={console,structuredClone,document:{getElementById(){return null;},querySelectorAll(){return [];},documentElement:{style:{setProperty(){}}}},window:{scrollTo(){}}};
 vm.createContext(context);
 vm.runInContext(`${source}\n;globalThis.historyApi={drivers,migrateState,seasonResultComparator,buildSeasonArchive,trackSeasonRace,completeSeason,archiveRaceHistoryHtml,archiveSeasonHistoryHtml,archiveChampionsHtml,archivePersonalRecordsHtml,setState(value){state=value;},getState(){return state;}};`,context);
@@ -16,7 +16,8 @@ const api=context.historyApi;
 
 const oldRecord={year:2026,rank:4,points:155,wins:1,podiums:4,dnfs:2,teamId:"ferrari",teammate:{pointsGap:12}};
 const migrated=api.migrateState({version:10,careerMode:"custom",customDriver:{id:"player_custom",name:"Test <Driver>",short:"YOU",team:"ferrari",rating:80,experience:75,consistency:78,growthPoints:5,growthLog:[]},driverId:"player_custom",teamId:"ferrari",driverTeams:{player_custom:"ferrari"},phase:"season",raceIndex:5,seasonYear:2027,wins:1,podiums:2,dnfs:1,stats:{speed:80,tyre:80,reliability:80,strategy:80,trust:75,risk:0},points:{player_custom:40},career:{seasons:1,titles:0,totalWins:1,totalPodiums:4,records:[oldRecord]},history:[{phase:"new",title:"kept"}],currentContract:{teamId:"ferrari"}});
-assert.equal(migrated.version,11);
+assert.equal(migrated.version,12);
+assert.equal(migrated.ageConfirmationRequired,true);
 assert.equal(migrated.seasonHistoryComplete,false);
 assert.equal(migrated.career.records[0].points,155);
 assert.equal(migrated.customDriver.growthPoints,5);
@@ -81,7 +82,7 @@ state.career.records=[oldRecord,record];state.career.totalWins=2;state.career.to
 assert.match(api.archivePersonalRecordsHtml(state.career.records),/最高单季积分/);
 
 const classic=api.migrateState({version:10,careerMode:"real",driverId:"leclerc",teamId:"ferrari",phase:"season",raceIndex:3,stats:{speed:80,tyre:80,reliability:80,strategy:80,trust:75,risk:0},points:{leclerc:20},career:{seasons:1,records:[oldRecord]}});
-assert.equal(classic.version,11);
+assert.equal(classic.version,12);
 assert.equal(classic.legacyMode,true);
 assert.equal(classic.seasonDriverStats,undefined);
 

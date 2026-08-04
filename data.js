@@ -53,6 +53,15 @@ const drivers = [
   {id:"perez",name:"塞尔吉奥·佩雷兹",short:"PER",num:11,team:"cadillac",rating:83,experience:96,consistency:82}
 ];
 
+// Ages at the start of the 2026 season. Runtime ageing lives in the save-file
+// override layer; this table is immutable reference data.
+const REAL_DRIVER_AGES_2026 = {
+  norris:26,piastri:24,russell:28,antonelli:19,leclerc:28,hamilton:41,
+  verstappen:28,hadjar:21,gasly:30,colapinto:22,lawson:24,lindblad:18,
+  ocon:29,bearman:20,albon:29,sainz:31,hulkenberg:38,bortoleto:21,
+  alonso:44,stroll:27,bottas:36,perez:36
+};
+
 const customBackgrounds = [
   {id:"karting",name:"卡丁车天才",desc:"单圈速度最突出，但经验和稳定性需要成长。",rating:78,experience:50,consistency:68},
   {id:"f2",name:"F2 冠军",desc:"最均衡的新秀模板，适合第一段自建生涯。",rating:76,experience:60,consistency:72},

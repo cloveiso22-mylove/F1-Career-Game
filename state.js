@@ -14,9 +14,16 @@ function random(){
   state.seed = (state.seed * 1664525 + 1013904223) >>> 0;
   return state.seed / 4294967296;
 }
-function allDrivers(){return state?.customDriver?[...drivers,state.customDriver]:drivers;}
-function realDrivers(){return drivers;}
+function realDrivers(){
+  const profiles=state?.driverProfiles||{};
+  return drivers.map(d=>({...d,...(profiles[d.id]||{})}));
+}
+function allDrivers(){const roster=realDrivers();return state?.customDriver?[...roster,state.customDriver]:roster;}
 function driver(id){return allDrivers().find(d=>d.id===id)||drivers.find(d=>d.id===id);}
+function initialRealDriverProfiles(){
+  const ages=typeof REAL_DRIVER_AGES_2026!=="undefined"?REAL_DRIVER_AGES_2026:{};
+  return Object.fromEntries(drivers.map(d=>[d.id,{age:ages[d.id]??28,rating:d.rating,experience:d.experience,consistency:d.consistency,retirementPending:false}]));
+}
 function racingDrivers(){return allDrivers().filter(d=>rosterTeam(d.id));}
 function baseDriverTeams(){
   const map=Object.fromEntries(drivers.map(d=>[d.id,d.team]));
@@ -78,7 +85,7 @@ function updateContinue(){
   const raw=localStorage.getItem(SAVE_KEY),button=$("continueBtn");
   button.classList.toggle("hidden",!raw);
   if(!raw)return;
-  try{button.textContent=isClassicCareer(JSON.parse(raw))?"继续经典生涯（兼容模式）":"继续上次进度";}
+  try{const saved=JSON.parse(raw);button.textContent=saved.retired||saved.phase==="retired"?"查看退役名人堂":isClassicCareer(saved)?"继续经典生涯（兼容模式）":"继续上次进度";}
   catch{button.textContent="继续上次进度";}
 }
 function migrateState(saved){
@@ -137,6 +144,21 @@ function migrateState(saved){
     }
     saved.version=11;
   }
+  if((saved.version||1)<12){
+    if(saved.careerMode==="custom"){
+      saved.driverProfiles=initialRealDriverProfiles();
+      saved.lifecycleLog=saved.lifecycleLog||[];
+      saved.retirementAnnounced=!!saved.retirementAnnounced;
+      saved.retirementSeason=saved.retirementSeason||null;
+      saved.retired=!!saved.retired;
+      if(saved.customDriver&&!Number.isFinite(saved.customDriver.age)){
+        saved.ageConfirmationRequired=true;
+        const defaults={karting:18,f2:20,sim:22,sponsor:24,endurance:28};
+        saved.suggestedAge=clamp((defaults[saved.customDriver.backgroundId]||20)+(saved.career?.seasons||0),18,44);
+      }
+    }
+    saved.version=12;
+  }
   saved.seasonYear=saved.seasonYear||2026;
   saved.career=saved.career||{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]};
   saved.career.records=saved.career.records||[];
@@ -156,6 +178,16 @@ function migrateState(saved){
   if(saved.customDriver){
     saved.customDriver.growthPoints=saved.customDriver.growthPoints||0;
     saved.customDriver.growthLog=saved.customDriver.growthLog||[];
+  }
+  if(saved.careerMode==="custom"){
+    saved.driverProfiles=saved.driverProfiles||initialRealDriverProfiles();
+    const initialProfiles=initialRealDriverProfiles();
+    drivers.forEach(d=>{saved.driverProfiles[d.id]={...initialProfiles[d.id],...(saved.driverProfiles[d.id]||{})};});
+    saved.lifecycleLog=saved.lifecycleLog||[];
+    saved.retirementAnnounced=!!saved.retirementAnnounced;
+    saved.retirementSeason=saved.retirementSeason||null;
+    saved.retired=!!saved.retired;
+    if(saved.retired)saved.phase="retired";
   }
   if(saved.customDriver&&saved.driverTeams)saved.driverTeams[saved.customDriver.id]=saved.teamId||saved.customDriver.team||saved.driverTeams[saved.customDriver.id];
   saved.stats=normalizeStatsObject(saved.stats);

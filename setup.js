@@ -19,15 +19,16 @@ function customBackground(){return customBackgrounds.find(b=>b.id===customDraft.
 function customValue(key){return clamp(customBackground()[key]+(customDraft.adds[key]||0),0,82);}
 function customGrowthCap(){
   const seasons=state?.career?.seasons||0;
-  if(seasons<2)return 88;
-  if(seasons<4)return 92;
-  return 99;
+  const careerCap=seasons<2?88:seasons<4?92:99;
+  return Math.min(careerCap,state?.customDriver?.age?ageGrowthCap():99);
 }
 function customGrowthLabel(key){return {rating:"速度",experience:"经验",consistency:"稳定"}[key]||key;}
 function customPointsUsed(){return Object.values(customDraft.adds).reduce((a,b)=>a+b,0);}
 function renderCustomCreator(){
   $("backgroundGrid").innerHTML=customBackgrounds.map(b=>`<button class="background-card ${b.id===customDraft.backgroundId?"selected":""}" data-background="${b.id}"><strong>${b.name}</strong><small>${b.desc}</small><span>速 ${b.rating} · 经 ${b.experience} · 稳 ${b.consistency}</span></button>`).join("");
-  document.querySelectorAll("[data-background]").forEach(b=>b.onclick=()=>{customDraft.backgroundId=b.dataset.background;customDraft.adds={rating:0,experience:0,consistency:0};renderCustomCreator();});
+  document.querySelectorAll("[data-background]").forEach(b=>b.onclick=()=>{customDraft.backgroundId=b.dataset.background;customDraft.adds={rating:0,experience:0,consistency:0};$("customAge").value=BACKGROUND_DEFAULT_AGES[customDraft.backgroundId];renderCustomCreator();});
+  const age=clamp(Number($("customAge").value)||BACKGROUND_DEFAULT_AGES[customDraft.backgroundId],18,32),stage=lifecycleStage(age);
+  $("customAgeHint").textContent=`${stage.label} · 年龄成长上限 ${stage.cap} · 默认 ${BACKGROUND_DEFAULT_AGES[customDraft.backgroundId]} 岁`;
   const labels={rating:"速度",experience:"经验",consistency:"稳定"};
   $("customPointsLeft").textContent=`剩余 ${8-customPointsUsed()}`;
   $("customPointsGuide").classList.toggle("done",customPointsUsed()>0);
@@ -46,11 +47,14 @@ function createCustomDriver(){
   const short=sanitizeShort($("customShort").value);
   const num=clamp(Number($("customNumber").value)||24,2,99);
   const nation=String($("customNation").value||"中国").trim().slice(0,16)||"中国";
+  const age=Number($("customAge").value);
   if(!name){$("customError").textContent="请输入车手姓名。";return;}
+  if(!Number.isInteger(age)||age<18||age>32){$("customError").textContent="新建车手年龄必须为 18–32 岁的整数。";return;}
   if(realDrivers().some(d=>d.num===num)){$("customError").textContent="这个车号已被现实车手使用，请换一个。";return;}
   const bg=customBackground();
-  const customDriver={id:"player_custom",name,short,num,nationality:nation,background:bg.name,team:null,rating:customValue("rating"),experience:customValue("experience"),consistency:customValue("consistency"),growthPoints:0,growthLog:[]};
-  state={version:11,careerMode:"custom",legacyMode:false,customDriver,teamForm:{},seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[],seasonArchives:[]},seasonDriverStats:{},seasonRaceHistory:[],seasonHistoryComplete:true,devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},seasonTrustGain:0,pointsStreak:0,points:{},wins:0,podiums:0,dnfs:0,history:[]};
+  const customDriver={id:"player_custom",name,short,num,nationality:nation,background:bg.name,backgroundId:bg.id,age,debutAge:age,ageConfirmed:true,team:null,rating:customValue("rating"),experience:customValue("experience"),consistency:customValue("consistency"),growthPoints:0,growthLog:[]};
+  const driverProfiles=Object.fromEntries(drivers.map(d=>[d.id,{age:REAL_DRIVER_AGES_2026[d.id],rating:d.rating,experience:d.experience,consistency:d.consistency,retirementPending:false}]));
+  state={version:12,careerMode:"custom",legacyMode:false,customDriver,driverProfiles,lifecycleLog:[],lifecycleAppliedYear:null,pendingLifecycle:null,retirementAnnounced:false,retirementSeason:null,retired:false,teamForm:{},seed:(Date.now()>>>0),driverId:customDriver.id,originTeam:null,teamId:null,swapDriverId:null,driverTeams:baseDriverTeams(),marketOffers:null,currentContract:null,negotiations:null,seasonYear:2026,seasonCompletedYear:null,lastSeasonReview:null,career:{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[],seasonArchives:[]},seasonDriverStats:{},seasonRaceHistory:[],seasonHistoryComplete:true,devIndex:0,raceIndex:0,phase:"team",stats:{speed:75,tyre:75,reliability:75,strategy:75,trust:72,risk:0},seasonTrustGain:0,pointsStreak:0,points:{},wins:0,podiums:0,dnfs:0,history:[]};
   state.customDriver.team=null;state.driverTeams[state.driverId]=null;initializeSeasonTracking(true);$("customCreator").classList.add("hidden");renderTeamGrid();
 }
 function renderTeamGrid(){
