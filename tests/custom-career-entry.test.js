@@ -15,7 +15,7 @@ const uiSource=fs.readFileSync(path.join(root,"ui.js"),"utf8").split("// DOM eve
 assert.match(html,/id="newGameBtn">[^<]+<span>/);
 assert.doesNotMatch(html,/id="customGameBtn"/);
 assert.doesNotMatch(setup,/careerMode:\s*"real"|function selectDriver/);
-assert.match(setup,/version:13,careerMode:"custom",legacyMode:false/);
+assert.match(setup,/version:14,careerMode:"custom",legacyMode:false/);
 
 const context={console};
 vm.createContext(context);
@@ -23,7 +23,7 @@ vm.runInContext(`${dataSource}\n${stateSource}\n${uiSource}\n;globalThis.testApi
 
 const customSave={version:9,careerMode:"custom",customDriver:{id:"player_custom",name:"Test Driver",growthPoints:4,growthLog:[{year:2026}]},stats:{trust:77,speed:80,tyre:80,reliability:80,strategy:80,risk:0},career:{seasons:2,titles:1,totalWins:3,totalPodiums:5,records:[{year:2026}]},driverId:"player_custom",teamId:"ferrari",driverTeams:{player_custom:"ferrari"},points:{player_custom:42},currentContract:{teamId:"ferrari"}};
 const migratedCustom=context.testApi.migrateState(customSave);
-assert.equal(migratedCustom.version,13);
+assert.equal(migratedCustom.version,14);
 assert.equal(migratedCustom.ageConfirmationRequired,true);
 assert.equal(migratedCustom.legacyMode,false);
 assert.equal(migratedCustom.customDriver.growthPoints,4);
@@ -32,7 +32,7 @@ assert.equal(migratedCustom.career.records.length,1);
 
 const realSave={version:9,careerMode:"real",customDriver:null,stats:{trust:75,speed:80,tyre:80,reliability:80,strategy:80,risk:0},career:{seasons:1,records:[]},driverId:"norris",teamId:"mclaren",driverTeams:{norris:"mclaren"},points:{norris:25}};
 const migratedReal=context.testApi.migrateState(realSave);
-assert.equal(migratedReal.version,13);
+assert.equal(migratedReal.version,14);
 assert.equal(migratedReal.careerMode,"real");
 assert.equal(migratedReal.legacyMode,true);
 assert.equal(migratedReal.driverId,"norris");

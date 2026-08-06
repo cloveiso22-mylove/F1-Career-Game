@@ -185,6 +185,14 @@ function migrateState(saved){
     }
     saved.version=13;
   }
+  if((saved.version||1)<14){
+    if(saved.careerMode==="custom"){
+      saved.activeWeekend=null;
+      saved.weekendPlanYear=null;
+      saved.weekendPlans={};
+    }
+    saved.version=14;
+  }
   saved.seasonYear=saved.seasonYear||2026;
   saved.career=saved.career||{seasons:0,titles:0,totalWins:0,totalPodiums:0,records:[]};
   saved.career.records=saved.career.records||[];
@@ -222,6 +230,9 @@ function migrateState(saved){
     saved.offseasonReports=saved.offseasonReports||[];
     saved.pendingOffseasonReport=saved.pendingOffseasonReport||null;
     saved.offseasonResolvedYear=saved.offseasonResolvedYear||null;
+    saved.activeWeekend=saved.activeWeekend||null;
+    saved.weekendPlanYear=saved.weekendPlanYear||null;
+    saved.weekendPlans=saved.weekendPlans||{};
     saved.hallArchivePending=!!saved.hallArchivePending;
     saved.hallArchiveId=saved.hallArchiveId||null;
     saved.hallArchiveError=saved.hallArchiveError||null;
