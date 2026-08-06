@@ -7,7 +7,7 @@
 
 function renderGame(){
   const d=driver(state.driverId),t=teams[state.teamId];setTheme(state.teamId);document.querySelector(".brand-mini span").textContent=state.seasonYear;$("classicModeNotice").classList.toggle("hidden",!isClassicCareer());$("autoRaceBtn").classList.toggle("hidden",state.phase!=="season");$("progressFill").style.width=`${progress()}%`;$("driverName").textContent=d.name;$("teamName").textContent=`${t.zh} · ${state.seasonYear} 赛季`;$("driverNumber").textContent=d.num;$("winsStat").textContent=state.wins;$("podiumsStat").textContent=state.podiums;$("pointsStat").textContent=state.points[d.id]||0;renderDriverProfile();renderStats();renderStandings();renderContractOverview();renderAchievementOverview();
-  if(state.phase==="lifecycle")renderLifecycleEvent();else if(state.phase==="development")renderDevelopment();else if(state.phase==="season")renderRace();else if(state.phase==="final")renderFinal();
+  if(state.phase==="lifecycle")renderLifecycleEvent();else if(state.phase==="offseason")renderOffseasonReport();else if(state.phase==="development")renderDevelopment();else if(state.phase==="season")renderRace();else if(state.phase==="final")renderFinal();
 }
 function adaptationStage(){
   const seasons=state.career?.seasons||0;
@@ -208,7 +208,7 @@ function renderFinal(){
   $("finalStats").innerHTML=`<div><strong>${state.points[state.driverId]}</strong><span>本季积分</span></div><div><strong>${state.wins}</strong><span>本季胜场</span></div><div><strong>${state.career.titles}</strong><span>生涯冠军</span></div><div><strong>${state.career.seasons}</strong><span>完成赛季</span></div>`;
   save();showView("final");
 }
-function resume(){state=load();if(!state)return beginSetup();if(state.ageConfirmationRequired){showView("landing");showAgeConfirmation();return;}setTheme(state.teamId||state.originTeam);if(state.phase==="team"){showView("setup");renderTeamGrid();}else if(state.phase==="final")renderFinal();else if(state.phase==="market")renderMarket();else if(state.phase==="retired")renderRetiredHallOfFame();else{showView("game");renderGame();}}
+function resume(){state=load();if(!state)return beginSetup();if(state.ageConfirmationRequired){showView("landing");showAgeConfirmation();return;}setTheme(state.teamId||state.originTeam);if(state.phase==="team"){showView("setup");renderTeamGrid();}else if(state.phase==="final")renderFinal();else if(state.phase==="market")renderMarket();else if(state.phase==="retired"){renderRetiredHallOfFame();if(state.hallArchivePending)retryHallArchive();}else{showView("game");renderGame();}}
 
 // DOM event binding lives at the bottom so future file splitting can move
 // pure logic out first and leave startup wiring in game.js.
@@ -224,7 +224,8 @@ $("careerArchiveModal").onclick=e=>{if(e.target===$("careerArchiveModal"))$("car
 $("restartBtn").onclick=()=>{localStorage.removeItem(SAVE_KEY);beginSetup();};
 $("confirmAgeBtn").onclick=confirmMigratedAge;
 $("retiredArchiveBtn").onclick=openCareerArchive;
-$("retiredNewCareerBtn").onclick=()=>{localStorage.removeItem(SAVE_KEY);beginSetup();};
+$("retiredNewCareerBtn").onclick=()=>{if(state.hallArchivePending){state.hallArchiveError="名人堂尚未保存成功，请重试后再开启新档案。";save();renderRetiredHallOfFame();return;}localStorage.removeItem(SAVE_KEY);beginSetup();};
+$("hallOfFameBtn").onclick=openHallOfFame;$("hallBackBtn").onclick=()=>{showView("landing");updateContinue();};
 $("nextSeasonBtn").onclick=()=>state.retirementAnnounced&&state.retirementSeason===state.seasonYear?finalizeRetirement():openMarket();
 $("marketBackBtn").onclick=()=>{state.phase="final";save();renderFinal();};
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){document.querySelectorAll(".modal.open").forEach(m=>m.classList.remove("open"));}});

@@ -22,6 +22,7 @@
       </div>
       <button class="primary-btn" id="newGameBtn">创建车手生涯 <span>→</span></button>
       <button class="ghost-btn hidden" id="continueBtn">继续上次进度</button>
+      <button class="ghost-btn" id="hallOfFameBtn">历代名人堂</button>
       <p class="disclaimer">非官方、本地个人娱乐作品。未使用任何官方图片、队徽或接口。</p>
     </div>
     <div class="hero-art" aria-hidden="true">
@@ -152,6 +153,18 @@
     </div>
   </section>
 
+  <section id="hall" class="view final-view">
+    <div class="final-glow"></div>
+    <main class="final-card hall-card">
+      <p class="eyebrow">LEGACY HALL OF FAME</p>
+      <div class="final-rank">HOF</div>
+      <h1>历代名人堂</h1>
+      <p>最多保存最近 10 位自建退役车手。名人堂独立于当前生涯存档。</p>
+      <div id="hallArchiveList" class="hall-list"></div>
+      <button class="ghost-btn" id="hallBackBtn">返回首页</button>
+    </main>
+  </section>
+
   <section id="retired" class="view final-view">
     <div class="final-glow"></div>
     <main class="final-card">
@@ -208,6 +221,7 @@
   <script src="state.js"></script>
   <script src="setup.js"></script>
   <script src="lifecycle.js"></script>
+  <script src="v13.js"></script>
   <script src="season.js"></script>
   <script src="ui.js"></script>
   <script src="game.js"></script>

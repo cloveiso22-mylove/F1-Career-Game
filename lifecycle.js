@@ -33,6 +33,13 @@ function clampDriverAttribute(value){return clamp(Math.round(value),45,99);}
 function applyAttributeChanges(target,changes){
   ["rating","experience","consistency"].forEach(k=>{target[k]=clampDriverAttribute((target[k]||45)+(changes[k]||0));});
 }
+function applyAIAttributeChanges(target,changes){
+  const cap=Math.min(lifecycleStage(target.age||20).cap,target.potentialCap||99);
+  ["rating","experience","consistency"].forEach(k=>{
+    const current=target[k]||45,delta=changes[k]||0;
+    target[k]=clampDriverAttribute(delta>0?Math.min(current+delta,Math.max(current,cap)):current+delta);
+  });
+}
 function playerLifecycleChanges(age){
   const stage=lifecycleStage(age);
   if(stage.id==="rookie")return {rating:0,experience:2,consistency:1};
@@ -57,8 +64,9 @@ function prepareLifecycleEvent(){
   d.age=age;applyAttributeChanges(d,changes);
   const aiChanges=[];
   realDrivers().forEach(base=>{
-    const profile=state.driverProfiles[base.id],nextAge=(profile.age||REAL_DRIVER_AGES_2026[base.id])+1,delta=aiLifecycleChanges(base,nextAge);
-    profile.age=nextAge;applyAttributeChanges(profile,delta);profile.retirementPending=nextAge>=40;
+    const profile=state.aiDrivers[base.id],nextAge=(profile.age||REAL_DRIVER_AGES_2026[base.id]||20)+1,delta=aiLifecycleChanges(base,nextAge);
+    profile.age=nextAge;applyAIAttributeChanges(profile,delta);profile.retirementPending=nextAge>=40;
+    if(profile.driverType==="real"&&state.driverProfiles?.[base.id])Object.assign(state.driverProfiles[base.id],{age:profile.age,rating:profile.rating,experience:profile.experience,consistency:profile.consistency,retirementPending:profile.retirementPending});
     if(delta.rating||delta.experience||delta.consistency)aiChanges.push({id:base.id,name:base.name,age:nextAge,stage:lifecycleStage(nextAge).label,...delta});
   });
   if(age>=45&&!state.retirementAnnounced){state.retirementAnnounced=true;state.retirementSeason=state.seasonYear;state.retirementAutomatic=true;}
@@ -70,7 +78,7 @@ function announceRetirement(){
   if(state.customDriver.age<35||state.retirementAnnounced)return;
   state.retirementAnnounced=true;state.retirementSeason=state.seasonYear;state.pendingLifecycle.retirementAnnounced=true;save();renderLifecycleEvent();
 }
-function continueFromLifecycle(){state.pendingLifecycle=null;state.phase="development";save();renderGame();}
+function continueFromLifecycle(){state.pendingLifecycle=null;resolveOffseasonMarket();state.phase="offseason";save();renderGame();}
 function lifecycleDeltaHtml(changes){return [["速度",changes.rating],["经验",changes.experience],["稳定性",changes.consistency]].map(([k,v])=>`${k} ${signed(v)}`).join(" · ");}
 function renderLifecycleEvent(){
   const event=state.pendingLifecycle||prepareLifecycleEvent(),d=state.customDriver,stage=lifecycleStage(d.age);
@@ -107,6 +115,7 @@ function renderRetiredHallOfFame(){
   const d=state.customDriver,records=state.career?.records||[],best=[...records].sort((a,b)=>a.rank-b.rank||b.points-a.points)[0];
   setTheme(state.teamId);$("retiredTitle").textContent=`${d.name} 的名人堂`;
   $("retiredSummary").textContent=`${d.debutAge||"-"} 岁首秀，${state.retiredAge||d.age} 岁退役，共完成 ${state.career.seasons} 个赛季。${best?`最佳赛季：${best.year} 年 P${best.rank}。`:""}`;
-  $("retiredStats").innerHTML=`<div><strong>${state.career.titles||0}</strong><span>世界冠军</span></div><div><strong>${state.career.totalWins||0}</strong><span>生涯胜场</span></div><div><strong>${state.career.totalPodiums||0}</strong><span>生涯领奖台</span></div><div><strong>${state.career.seasons||0}</strong><span>完整赛季</span></div>`;
+  $("retiredStats").innerHTML=`<div><strong>${state.career.titles||0}</strong><span>世界冠军</span></div><div><strong>${state.career.totalWins||0}</strong><span>生涯胜场</span></div><div><strong>${state.career.totalPodiums||0}</strong><span>生涯领奖台</span></div><div><strong>${state.career.seasons||0}</strong><span>完整赛季</span></div>${state.hallArchiveError?`<p class="archive-error">名人堂保存失败：${escapeHtml(state.hallArchiveError)}。当前存档已保留。</p><button class="primary-btn" id="retryHallArchiveBtn">重试保存</button>`:state.hallArchiveNotice?`<p class="archive-success">${escapeHtml(state.hallArchiveNotice)}</p>`:""}`;
+  if($("retryHallArchiveBtn"))$("retryHallArchiveBtn").onclick=retryHallArchive;
   showView("retired");
 }

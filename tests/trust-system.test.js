@@ -15,7 +15,7 @@ const api=context.testApi;
 function baseState(extra={}){return {version:11,stats:{trust:70,risk:0,speed:80,tyre:80,reliability:90,strategy:80},seasonTrustGain:0,pointsStreak:0,dnfs:0,career:{seasons:0,records:[],seasonArchives:[]},points:{p:0},driverId:"p",teamId:"mercedes",teamForm:{},...extra};}
 
 const migrated=api.migrateState({version:8,stats:{trust:77,speed:80,tyre:80,reliability:90,strategy:80,risk:0},career:{seasons:1,records:[]},driverId:"russell",teamId:"mercedes",points:{russell:0}});
-assert.equal(migrated.version,12);
+assert.equal(migrated.version,13);
 assert.equal(migrated.legacyMode,true);
 assert.equal(migrated.stats.trust,77,"migration must preserve existing trust");
 assert.equal(migrated.seasonTrustGain,0);
